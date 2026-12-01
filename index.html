@@ -1406,6 +1406,8 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
   .qp-ce:empty::before { content: '' !important; }
 }
 </style>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
 </head>
 <body>
 
@@ -1423,6 +1425,10 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
     </div>
   </div>
   <div class="topbar-actions">
+    <button type="button" id="cloudSyncBtn" onclick="openCloudSyncModal()" title="Trạng thái đồng bộ Realtime qua Firebase Firestore" style="display:inline-flex; align-items:center; gap:6px; font-weight:600;">
+      <span id="cloudSyncDot" style="width:8px; height:8px; border-radius:50%; background:#94a3b8; display:inline-block;"></span>
+      <span id="cloudSyncLabel">Cloud: Đang nối...</span>
+    </button>
     <button type="button" onclick="exportJsonBackup()" title="Lưu toàn bộ dữ liệu dự phòng ra file JSON">
       <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/><polyline points="7 3 7 8 15 8"/></svg>
       <span>Lưu JSON</span>
@@ -2197,6 +2203,34 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
   </form>
 </dialog>
 
+<dialog id="cloudSyncModal" class="app-dialog" closedby="any" aria-labelledby="cloudSyncTitle">
+  <div class="dialog-header">
+    <h1 id="cloudSyncTitle" class="dialog-title">Đồng bộ Realtime (Firebase Firestore)</h1>
+    <form method="dialog"><button type="submit" value="cancel" class="sm">Đóng</button></form>
+  </div>
+  <div class="dialog-body">
+    <div style="padding:10px 12px; border-radius:10px; background:var(--surface-alt); border:1px solid var(--border); margin-bottom:12px;">
+      <div style="font-size:12.5px; font-weight:700; margin-bottom:4px;">Trạng thái kết nối: <span id="cloudModalStatus" style="color:var(--primary-light);">Đang kiểm tra...</span></div>
+      <div style="font-size:11.5px; color:var(--text-muted);">Project: <code>vinhcuu-export-pricing</code> · Vùng: <code>asia-southeast1 (Singapore)</code></div>
+      <div style="font-size:11.5px; color:var(--text-muted); margin-top:3px;">Mỗi cảng được lưu thành 1 tài liệu riêng, nên nhiều người sửa khác cảng cùng lúc không bị ghi đè của nhau.</div>
+    </div>
+    <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:600; cursor:pointer; margin-bottom:12px;">
+      <input type="checkbox" id="cloudSyncEnabledChk" checked onchange="toggleCloudSyncEnabled(this.checked)">
+      <span>Bật tự động đồng bộ Realtime giữa mọi người</span>
+    </label>
+    <div style="display:flex; gap:8px; flex-wrap:wrap;">
+      <button type="button" class="sm primary" onclick="pushAllToCloud(true)">Đẩy toàn bộ dữ liệu máy này lên Cloud</button>
+      <button type="button" class="sm" onclick="pullAllFromCloud(true)">Tải lại dữ liệu từ Cloud</button>
+    </div>
+    <div style="margin-top:10px; font-size:11px; color:var(--text-muted);">
+      Mẹo: Nếu máy bạn đang có sẵn cảng mới vừa làm offline trước khi nối Cloud, bấm <strong>Đẩy toàn bộ dữ liệu máy này lên Cloud</strong> 1 lần để cả team cùng thấy.
+    </div>
+  </div>
+  <div class="dialog-footer">
+    <button type="button" onclick="closeModal('cloudSyncModal')">Đóng</button>
+  </div>
+</dialog>
+
 <dialog id="syncPortItemsModal" class="app-dialog" closedby="any" aria-labelledby="syncPortItemsTitle">
   <div class="dialog-header">
     <h1 id="syncPortItemsTitle" class="dialog-title">Đồng bộ thông số hàng sang cảng khác</h1>
@@ -2504,8 +2538,9 @@ function loadState() {
   return normalizeState(clone(DEFAULT_DATA));
 }
 
-function saveState() {
+function saveState(skipCloud) {
   try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  if (!skipCloud && typeof scheduleCloudSync === 'function') scheduleCloudSync();
 }
 
 function showToast(msg) {
@@ -3963,6 +3998,7 @@ function deleteCurrentPort() {
   activePortId = state.ports[0].id;
   selectedItemId = getPortItems(state.ports[0])[0]?.id || null;
   saveState();
+  if (typeof deletePortFromCloud === 'function') deletePortFromCloud(cur.id);
   renderAll();
   showToast('Đã xóa cảng ' + cur.name);
 }
@@ -4063,10 +4099,11 @@ function loadQuoteItemSpecs() {
   } catch (e) {}
   return {};
 }
-function saveQuoteItemSpecs(map) {
+function saveQuoteItemSpecs(map, skipCloud) {
   try {
     if (typeof localStorage !== 'undefined') localStorage.setItem(QUOTE_ITEM_SPECS_STORAGE_KEY, JSON.stringify(map));
   } catch (e) {}
+  if (!skipCloud && typeof scheduleCloudSpecsSync === 'function') scheduleCloudSpecsSync();
 }
 function quoteItemSpecKey(portId, itemId) {
   return `${portId || 'default'}::${itemId || ''}`;
@@ -7398,8 +7435,242 @@ function exportCustomerQuote() {
   showToast('Đã xuất Báo Giá Excel: ' + fname);
 }
 
+// =========================================================================
+// FIREBASE FIRESTORE REALTIME SYNC (Conflict-Free Per-Port Documents)
+// =========================================================================
+const FIREBASE_CONFIG = {
+  apiKey: "AIzaSyARBYnZzkL_4wLUvCZC284sqXZUaV1yyhg",
+  authDomain: "vinhcuu-export-pricing.firebaseapp.com",
+  projectId: "vinhcuu-export-pricing",
+  storageBucket: "vinhcuu-export-pricing.firebasestorage.app",
+  messagingSenderId: "517589748481",
+  appId: "1:517589748481:web:edc6f6c0ecbd316a426900"
+};
+const CLOUD_SYNC_ENABLED_KEY = 'export_stone_cloud_sync_enabled_v1';
+const CLOUD_CLIENT_ID = 'cli_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now();
+let cloudDb = null;
+let cloudUnsubPorts = null;
+let cloudUnsubCatalog = null;
+let cloudUnsubSpecs = null;
+let cloudSyncTimer = null;
+let cloudSpecsTimer = null;
+let cloudInitialChecked = false;
+let cloudPendingRender = false;
+
+function isCloudSyncEnabled() {
+  try {
+    const v = typeof localStorage !== 'undefined' ? localStorage.getItem(CLOUD_SYNC_ENABLED_KEY) : '1';
+    return v !== '0';
+  } catch (e) { return true; }
+}
+function setCloudBadge(mode, text) {
+  const dot = document.getElementById('cloudSyncDot');
+  const lbl = document.getElementById('cloudSyncLabel');
+  const mod = document.getElementById('cloudModalStatus');
+  const color = mode === 'live' ? '#22c55e' : (mode === 'syncing' ? '#f59e0b' : (mode === 'error' ? '#ef4444' : '#94a3b8'));
+  if (dot) dot.style.background = color;
+  if (lbl) lbl.textContent = text;
+  if (mod) {
+    mod.textContent = text;
+    mod.style.color = color;
+  }
+}
+function openCloudSyncModal() {
+  const chk = document.getElementById('cloudSyncEnabledChk');
+  if (chk) chk.checked = isCloudSyncEnabled();
+  openModal('cloudSyncModal');
+}
+function toggleCloudSyncEnabled(on) {
+  try { localStorage.setItem(CLOUD_SYNC_ENABLED_KEY, on ? '1' : '0'); } catch (e) {}
+  if (on) {
+    initFirebaseCloudSync();
+    showToast('Đã bật đồng bộ Realtime');
+  } else {
+    stopCloudListeners();
+    setCloudBadge('off', 'Cloud: Tắt (Local)');
+    showToast('Đã tắt đồng bộ Cloud (chỉ lưu trên máy)');
+  }
+}
+function stopCloudListeners() {
+  if (cloudUnsubPorts) { cloudUnsubPorts(); cloudUnsubPorts = null; }
+  if (cloudUnsubCatalog) { cloudUnsubCatalog(); cloudUnsubCatalog = null; }
+  if (cloudUnsubSpecs) { cloudUnsubSpecs(); cloudUnsubSpecs = null; }
+}
+function safeRenderFromCloud() {
+  const ae = typeof document !== 'undefined' ? document.activeElement : null;
+  const isTyping = ae && (ae.tagName === 'INPUT' || ae.tagName === 'TEXTAREA' || ae.isContentEditable);
+  if (isTyping) {
+    cloudPendingRender = true;
+    ae.addEventListener('blur', () => {
+      if (cloudPendingRender) {
+        cloudPendingRender = false;
+        renderAll();
+      }
+    }, { once: true });
+    return;
+  }
+  renderAll();
+}
+function scheduleCloudSync() {
+  if (!cloudDb || !isCloudSyncEnabled()) return;
+  setCloudBadge('syncing', 'Cloud: Đang lưu...');
+  clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = setTimeout(() => { pushAllToCloud(false); }, 450);
+}
+function scheduleCloudSpecsSync() {
+  if (!cloudDb || !isCloudSyncEnabled()) return;
+  clearTimeout(cloudSpecsTimer);
+  cloudSpecsTimer = setTimeout(async () => {
+    try {
+      await cloudDb.collection('vinhcuu_meta').doc('quoteSpecs').set({
+        specs: loadQuoteItemSpecs(),
+        updatedAt: Date.now(),
+        clientId: CLOUD_CLIENT_ID
+      });
+    } catch (e) {}
+  }, 450);
+}
+async function deletePortFromCloud(portId) {
+  if (!cloudDb || !isCloudSyncEnabled() || !portId) return;
+  try {
+    await cloudDb.collection('vinhcuu_ports').doc(portId).delete();
+  } catch (e) {}
+}
+async function pushAllToCloud(notify) {
+  if (!cloudDb) {
+    if (notify) showToast('Chưa kết nối được Firebase (kiểm tra mạng)');
+    return;
+  }
+  try {
+    setCloudBadge('syncing', 'Cloud: Đang đẩy...');
+    const batch = cloudDb.batch();
+    const now = Date.now();
+    batch.set(cloudDb.collection('vinhcuu_meta').doc('catalog'), {
+      items: state.items,
+      updatedAt: now,
+      clientId: CLOUD_CLIENT_ID
+    });
+    batch.set(cloudDb.collection('vinhcuu_meta').doc('quoteSpecs'), {
+      specs: loadQuoteItemSpecs(),
+      updatedAt: now,
+      clientId: CLOUD_CLIENT_ID
+    });
+    state.ports.forEach((pt, idx) => {
+      batch.set(cloudDb.collection('vinhcuu_ports').doc(pt.id), {
+        ...pt,
+        orderIdx: idx,
+        updatedAt: now,
+        clientId: CLOUD_CLIENT_ID
+      });
+    });
+    await batch.commit();
+    setCloudBadge('live', 'Cloud: Realtime');
+    if (notify) showToast(`Đã đẩy ${state.ports.length} cảng & ${state.items.length} mã lên Cloud`);
+  } catch (e) {
+    setCloudBadge('error', 'Cloud: Lỗi kết nối');
+    if (notify) showToast('Lỗi đẩy Cloud: ' + (e?.message || e));
+  }
+}
+async function pullAllFromCloud(notify) {
+  if (!cloudDb) {
+    if (notify) showToast('Chưa kết nối được Firebase');
+    return;
+  }
+  try {
+    setCloudBadge('syncing', 'Cloud: Đang tải...');
+    const [catSnap, portsSnap, specsSnap] = await Promise.all([
+      cloudDb.collection('vinhcuu_meta').doc('catalog').get(),
+      cloudDb.collection('vinhcuu_ports').get(),
+      cloudDb.collection('vinhcuu_meta').doc('quoteSpecs').get()
+    ]);
+    if (catSnap.exists && Array.isArray(catSnap.data()?.items)) {
+      state.items = catSnap.data().items;
+    }
+    if (!portsSnap.empty) {
+      const remotePorts = portsSnap.docs.map(d => d.data()).sort((a, b) => (a.orderIdx ?? 999) - (b.orderIdx ?? 999));
+      state.ports = remotePorts;
+    }
+    if (specsSnap.exists && specsSnap.data()?.specs) {
+      saveQuoteItemSpecs(specsSnap.data().specs, true);
+    }
+    state = normalizeState(state);
+    if (!state.ports.some(p => p.id === activePortId)) activePortId = state.ports[0]?.id || 'busan';
+    saveState(true);
+    renderAll();
+    setCloudBadge('live', 'Cloud: Realtime');
+    if (notify) showToast(`Đã tải ${state.ports.length} cảng từ Cloud`);
+  } catch (e) {
+    setCloudBadge('error', 'Cloud: Lỗi tải');
+    if (notify) showToast('Lỗi tải Cloud: ' + (e?.message || e));
+  }
+}
+function initFirebaseCloudSync() {
+  if (!isCloudSyncEnabled()) {
+    setCloudBadge('off', 'Cloud: Tắt (Local)');
+    return;
+  }
+  if (typeof firebase === 'undefined' || !firebase.firestore) {
+    setCloudBadge('off', 'Cloud: Offline');
+    return;
+  }
+  try {
+    if (!firebase.apps || !firebase.apps.length) {
+      firebase.initializeApp(FIREBASE_CONFIG);
+    }
+    cloudDb = firebase.firestore();
+    stopCloudListeners();
+    setCloudBadge('syncing', 'Cloud: Đang nối...');
+
+    cloudUnsubCatalog = cloudDb.collection('vinhcuu_meta').doc('catalog').onSnapshot(doc => {
+      if (!doc.exists || doc.metadata.hasPendingWrites) return;
+      const data = doc.data();
+      if (!data || data.clientId === CLOUD_CLIENT_ID || !Array.isArray(data.items)) return;
+      state.items = data.items;
+      state = normalizeState(state);
+      saveState(true);
+      safeRenderFromCloud();
+    }, () => setCloudBadge('error', 'Cloud: Mất kết nối'));
+
+    cloudUnsubSpecs = cloudDb.collection('vinhcuu_meta').doc('quoteSpecs').onSnapshot(doc => {
+      if (!doc.exists || doc.metadata.hasPendingWrites) return;
+      const data = doc.data();
+      if (!data || data.clientId === CLOUD_CLIENT_ID || !data.specs) return;
+      saveQuoteItemSpecs(data.specs, true);
+      safeRenderFromCloud();
+    });
+
+    cloudUnsubPorts = cloudDb.collection('vinhcuu_ports').onSnapshot(snap => {
+      if (!cloudInitialChecked) {
+        cloudInitialChecked = true;
+        if (snap.empty) {
+          pushAllToCloud(false);
+          return;
+        }
+      }
+      if (snap.metadata.hasPendingWrites) return;
+      const fromOther = snap.docs.some(d => d.data()?.clientId !== CLOUD_CLIENT_ID);
+      if (!fromOther && snap.docs.length === state.ports.length) {
+        setCloudBadge('live', 'Cloud: Realtime');
+        return;
+      }
+      if (!snap.empty) {
+        const remotePorts = snap.docs.map(d => d.data()).sort((a, b) => (a.orderIdx ?? 999) - (b.orderIdx ?? 999));
+        state.ports = remotePorts;
+        state = normalizeState(state);
+        if (!state.ports.some(p => p.id === activePortId)) activePortId = state.ports[0]?.id || 'busan';
+        saveState(true);
+        safeRenderFromCloud();
+      }
+      setCloudBadge('live', 'Cloud: Realtime');
+    }, () => setCloudBadge('error', 'Cloud: Mất kết nối'));
+  } catch (e) {
+    setCloudBadge('error', 'Cloud: Lỗi khởi tạo');
+  }
+}
+
 if (typeof window !== 'undefined') {
   renderAll();
+  initFirebaseCloudSync();
 }
 </script>
 </body>

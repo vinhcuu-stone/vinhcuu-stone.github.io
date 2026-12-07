@@ -282,13 +282,56 @@ input.cell-input.flash-saved { animation: flashSaved 520ms var(--ease-out); }
   border-radius: var(--radius);
   padding: 10px 14px;
   display: flex;
+  flex-direction: column;
+  gap: 9px;
+  box-shadow: var(--shadow-sm);
+}
+.port-folder-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px dashed var(--border);
+}
+.folder-tabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.folder-pill {
+  padding: 4px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-alt);
+  font-weight: 600;
+  font-size: 12px;
+  color: var(--text-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.folder-pill:hover { border-color: rgba(15, 23, 42, 0.24); background: var(--surface-hover); color: var(--text); }
+.folder-pill.active {
+  background: #eff6ff;
+  color: #1d4ed8;
+  border-color: #93c5fd;
+  box-shadow: 0 1px 4px rgba(37, 99, 235, 0.14);
+}
+.folder-count {
+  font-size: 10.5px;
+  font-weight: 700;
+  padding: 1px 5px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.08);
+  color: inherit;
+}
+.folder-pill.active .folder-count { background: #dbeafe; color: #1e40af; }
+.port-main-row {
+  display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 10px;
-  box-shadow: var(--shadow-sm);
 }
-.port-tabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.port-tabs { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; flex: 1; min-width: 240px; }
 .port-divider { width: 1px; height: 22px; background: var(--border-strong); margin: 0 3px; flex-shrink: 0; }
 .port-tab {
   padding: 6px 13px;
@@ -1498,11 +1541,22 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
 <div role="tabpanel" id="panelPricing" aria-labelledby="tabBtnPricing">
   <div class="panel-inner">
     <div class="port-bar">
-      <div class="port-tabs" id="portTabs"></div>
-      <div style="display:flex; gap:6px; flex-wrap:wrap;">
-        <button type="button" class="sm" onclick="openNewPortModal()">+ Tạo cảng mới</button>
-        <button type="button" class="sm" onclick="cloneCurrentPort()">Nhân bản cảng này</button>
-        <button type="button" class="sm" id="btnDeletePort" onclick="deleteCurrentPort()" style="color:var(--red);">Xóa cảng</button>
+      <div class="port-folder-row">
+        <div class="folder-tabs" id="folderTabs"></div>
+        <div style="display:flex; gap:6px; align-items:center; flex-wrap:wrap;">
+          <input type="search" id="portSearchInput" aria-label="Tìm nhanh cảng" placeholder="Tìm cảng..." oninput="onPortSearchInput(this.value)" style="width:150px; padding:4px 8px; font-size:12px;">
+          <button type="button" class="sm primary" onclick="createNewFolderPrompt()" title="Tạo thư mục mới để gom nhóm các cảng">+ Folder</button>
+          <button type="button" class="sm" onclick="openFolderManagerModal()" title="Đổi tên, xóa folder hoặc chuyển nhiều cảng vào folder">Quản lý Folder</button>
+        </div>
+      </div>
+      <div class="port-main-row">
+        <div class="port-tabs" id="portTabs"></div>
+        <div style="display:flex; gap:6px; flex-wrap:wrap; align-items:center;">
+          <select id="portQuickFolderSelect" aria-label="Chuyển cảng đang mở vào folder" onchange="moveActivePortToFolder(this.value)" title="Chuyển cảng đang mở sang folder khác" style="padding:4px 8px; font-size:12px; max-width:165px;"></select>
+          <button type="button" class="sm" onclick="openNewPortModal()">+ Tạo cảng mới</button>
+          <button type="button" class="sm" onclick="cloneCurrentPort()">Nhân bản cảng này</button>
+          <button type="button" class="sm" id="btnDeletePort" onclick="deleteCurrentPort()" style="color:var(--red);">Xóa cảng</button>
+        </div>
       </div>
     </div>
 
@@ -1542,9 +1596,15 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
               </div>
             </div>
           </div>
-          <div class="field" style="margin-top:9px;">
-            <label for="cfgNote">Ghi chú cảng</label>
-            <input type="text" id="cfgNote" oninput="updatePortField('note', this.value)">
+          <div class="form-grid-2" style="margin-top:9px;">
+            <div class="field">
+              <label for="cfgNote">Ghi chú cảng</label>
+              <input type="text" id="cfgNote" oninput="updatePortField('note', this.value)">
+            </div>
+            <div class="field">
+              <label for="cfgPortFolder">Folder / Nhóm cảng</label>
+              <select id="cfgPortFolder" onchange="moveActivePortToFolder(this.value)"></select>
+            </div>
           </div>
         </div>
       </div>
@@ -1838,6 +1898,22 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
               </div>
             </div>
 
+            <div style="display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:7px 10px; border-radius:8px; background:var(--surface-alt); border:1px solid var(--border); font-size:12px;">
+              <span style="font-weight:600; color:var(--text-muted);">Mặc định (kg/m²):</span>
+              <label style="display:inline-flex; align-items:center; gap:4px;">
+                <span>Dày 2cm:</span>
+                <input type="number" id="pkDefWt2" value="56" min="1" step="0.5" style="width:58px; padding:2px 5px; font-size:12px; text-align:right;" oninput="onDefaultThicknessWeightChange()">
+              </label>
+              <label style="display:inline-flex; align-items:center; gap:4px;" title="Mặc định 80-82 kg/m²">
+                <span>Dày 3cm:</span>
+                <input type="number" id="pkDefWt3" value="81" min="1" step="0.5" style="width:58px; padding:2px 5px; font-size:12px; text-align:right;" oninput="onDefaultThicknessWeightChange()">
+              </label>
+              <label style="display:inline-flex; align-items:center; gap:4px;">
+                <span>Dày 5cm:</span>
+                <input type="number" id="pkDefWt5" value="125" min="1" step="0.5" style="width:62px; padding:2px 5px; font-size:12px; text-align:right;" oninput="onDefaultThicknessWeightChange()">
+              </label>
+            </div>
+
             <div style="display:flex; flex-wrap:wrap; gap:14px; align-items:center; padding-top:2px;">
               <div id="pkRotateWrap" style="display:flex; flex-wrap:wrap; gap:12px; align-items:center;">
                 <label style="display:inline-flex; align-items:center; gap:6px; font-size:12.5px; cursor:pointer;">
@@ -2036,6 +2112,38 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
             <canvas id="canvasCont2D" style="width:100%; height:190px; display:block; background:#0b1322; border-radius:9px;" aria-label="Sơ đồ xếp thùng trên sàn container"></canvas>
           </div>
         </div>
+
+        <!-- Packing Summary Table (Deduced from Crate Calculation) -->
+        <div class="card">
+          <div class="card-header" style="flex-wrap:wrap; gap:8px;">
+            <div class="card-title">Bảng Quy Cách Đóng Kiện <span style="font-weight:500; color:var(--text-muted); font-size:12px;">(Suy ra từ cách tính thùng)</span></div>
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+              <button type="button" class="sm primary" onclick="addCurrentPackingSummaryRow()" title="Lưu dòng đang tính vào bảng tổng hợp">+ Lưu dòng này</button>
+              <button type="button" class="sm" onclick="loadPackingSummaryFromPort()" title="Tự suy ra từ các mã hàng trong cảng đang mở">Nạp từ Cảng</button>
+              <button type="button" class="sm accent" onclick="exportPackingSummaryExcel()" title="Xuất bảng quy cách đóng kiện ra file Excel (.xlsx)">Xuất Excel (.xlsx)</button>
+              <button type="button" class="sm danger-ghost" onclick="clearPackingSummaryRows()" title="Xóa các dòng đã lưu">Xóa hết</button>
+            </div>
+          </div>
+          <div class="card-body" style="padding:10px 12px;">
+            <div class="table-wrap" style="max-block-size:260px;">
+              <table class="data-table" style="font-size:12.5px;">
+                <thead>
+                  <tr>
+                    <th style="text-align:left;">Mã / Ghi chú</th>
+                    <th>Size (mm)</th>
+                    <th>Viên/Pallet</th>
+                    <th>Crate/Cont</th>
+                    <th>Viên/Cont</th>
+                    <th>m²/Cont</th>
+                    <th>Nặng/Cont (Tấn)</th>
+                    <th style="width:52px;">Xóa</th>
+                  </tr>
+                </thead>
+                <tbody id="pkSummaryTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
@@ -2090,11 +2198,11 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
         </div>
         <div class="field">
           <label for="newItemBase">Giá hàng gốc tại xưởng (VND)</label>
-          <input type="number" step="1000" id="newItemBase" value="240000">
+          <input type="number" step="any" id="newItemBase" value="240000">
         </div>
         <div class="field" style="grid-column:span 2;">
           <label for="newItemProfit">Lãi mục tiêu / cont (VND)</label>
-          <input type="number" step="500000" id="newItemProfit" value="15000000">
+          <input type="number" step="any" id="newItemProfit" value="15000000">
         </div>
       </div>
       <label style="display:flex; align-items:center; gap:7px; margin-top:12px; font-size:12.5px; cursor:pointer;">
@@ -2106,6 +2214,33 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
       <button type="submit" class="primary">Thêm mã hàng</button>
     </div>
   </form>
+</dialog>
+
+<dialog id="folderManagerModal" class="app-dialog" closedby="any" aria-labelledby="folderMgrTitle">
+  <div class="dialog-header">
+    <h1 id="folderMgrTitle" class="dialog-title">Quản lý Folder &amp; Phân loại Cảng</h1>
+    <form method="dialog"><button type="submit" value="cancel" class="sm">Đóng</button></form>
+  </div>
+  <div class="dialog-body" style="display:flex; flex-direction:column; gap:14px;">
+    <div style="display:flex; gap:8px; align-items:center;">
+      <input type="text" id="fmNewFolderName" placeholder="Nhập tên folder mới (VD: Hàn Quốc, Mỹ, Úc, Châu Âu...)" style="flex:1;" onkeydown="if(event.key==='Enter'){event.preventDefault(); fmAddFolder();}">
+      <button type="button" class="sm primary" onclick="fmAddFolder()">+ Tạo Folder</button>
+    </div>
+    <div>
+      <div style="font-size:12px; font-weight:700; color:var(--text-secondary); margin-bottom:6px;">Danh sách Folder hiện có (xóa folder không làm mất cảng):</div>
+      <div id="fmFolderList" style="display:flex; flex-direction:column; gap:6px;"></div>
+    </div>
+    <div style="border-top:1px dashed var(--border); padding-top:10px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; margin-bottom:6px; flex-wrap:wrap;">
+        <span style="font-size:12px; font-weight:700; color:var(--text-secondary);">Phân loại nhanh từng Cảng vào Folder:</span>
+        <input type="search" id="fmPortSearch" placeholder="Lọc nhanh cảng..." oninput="renderFolderManagerModal()" style="width:180px; padding:4px 8px; font-size:12px;">
+      </div>
+      <div id="fmPortAssignList" style="max-height:240px; overflow-y:auto; display:flex; flex-direction:column; gap:5px; padding-right:4px;"></div>
+    </div>
+  </div>
+  <div class="dialog-footer">
+    <button type="button" class="primary" onclick="closeModal('folderManagerModal')">Xong</button>
+  </div>
 </dialog>
 
 <dialog id="newPortModal" class="app-dialog" closedby="any" aria-labelledby="newPortTitle">
@@ -2152,6 +2287,10 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
         <div class="field">
           <label for="npContainer">Loại Cont &amp; Trần tải</label>
           <input type="text" id="npContainer" value="1 x 20'DC" placeholder="1 x 20'DC (Max 26T)">
+        </div>
+        <div class="field" style="grid-column:span 2;">
+          <label for="npFolder">Lưu vào Folder / Nhóm cảng</label>
+          <select id="npFolder"></select>
         </div>
       </div>
       <label style="display:flex; align-items:center; gap:7px; margin-top:12px; font-size:12.5px; cursor:pointer;">
@@ -2376,6 +2515,7 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
             <label class="q-check"><input type="checkbox" id="qShowCompany" checked onchange="renderQuotePreview()"> Logo &amp; Hồ sơ CTY</label>
             <label class="q-check"><input type="checkbox" id="qShowSize" checked onchange="renderQuotePreview()"> Cột Size (mm)</label>
             <label class="q-check"><input type="checkbox" id="qShowCrates" checked onchange="renderQuotePreview()"> Cột Crates / Cont</label>
+            <label class="q-check"><input type="checkbox" id="qShowPcsPallet" onchange="renderQuotePreview()"> Cột Viên / Pallet</label>
             <label class="q-check"><input type="checkbox" id="qShowM2Cont" checked onchange="renderQuotePreview()"> Cột M2 / Cont (~)</label>
             <label class="q-check"><input type="checkbox" id="qShowPcsCont" onchange="renderQuotePreview()"> Cột Pcs / Cont</label>
             <label class="q-check"><input type="checkbox" id="qShowWeight" checked onchange="renderQuotePreview()"> Cột Weight / Unit</label>
@@ -2573,7 +2713,14 @@ function switchTab(panelId) {
   });
   if (panelId === 'panelPacking') {
     populatePackItemDropdown();
-    requestAnimationFrame(() => packCalculateAndRender());
+    if (typeof loadSavedDefaultThicknessWeights === 'function') loadSavedDefaultThicknessWeights();
+    if (selectedItemId && state.items.some(i => i.id === selectedItemId)) {
+      const dd = document.getElementById('pkLoadItem');
+      if (dd) dd.value = selectedItemId;
+      loadPackingFromItem(selectedItemId, true);
+    } else {
+      requestAnimationFrame(() => packCalculateAndRender());
+    }
   } else if (panelId === 'panelCompare') {
     renderComparePanel();
   }
@@ -2762,35 +2909,245 @@ function updateNavBadges() {
   if (pLbl) pLbl.textContent = curPort.name;
 }
 
+const ACTIVE_FOLDER_KEY = 'vc_active_folder_v1';
+let activeFolderFilter = (() => {
+  try { return localStorage.getItem(ACTIVE_FOLDER_KEY) || '__ALL__'; } catch { return '__ALL__'; }
+})();
+let portSearchQuery = '';
+
+function getPortFoldersList() {
+  const set = new Set();
+  if (Array.isArray(state.folders)) {
+    state.folders.forEach(f => { const s = String(f || '').trim(); if (s) set.add(s); });
+  }
+  state.ports.forEach(p => {
+    const f = String(p.folder || '').trim();
+    if (f) set.add(f);
+  });
+  return [...set];
+}
+
+function setActiveFolderFilter(folderKey) {
+  activeFolderFilter = folderKey || '__ALL__';
+  try { localStorage.setItem(ACTIVE_FOLDER_KEY, activeFolderFilter); } catch {}
+  renderPortTabs();
+}
+
+function onPortSearchInput(val) {
+  portSearchQuery = String(val || '').trim().toLowerCase();
+  renderPortTabs();
+}
+
+function renderFolderTabs() {
+  const fWrap = document.getElementById('folderTabs');
+  if (!fWrap) return;
+  const folders = getPortFoldersList();
+  if (activeFolderFilter !== '__ALL__' && activeFolderFilter !== '__UNASSIGNED__' && !folders.includes(activeFolderFilter)) {
+    activeFolderFilter = '__ALL__';
+  }
+  const unassignedCount = state.ports.filter(p => !String(p.folder || '').trim()).length;
+
+  let html = `<button type="button" class="folder-pill ${activeFolderFilter === '__ALL__' ? 'active' : ''}" onclick="setActiveFolderFilter('__ALL__')">Tất cả <span class="folder-count">${state.ports.length}</span></button>`;
+  folders.forEach(f => {
+    const cnt = state.ports.filter(p => String(p.folder || '').trim() === f).length;
+    html += `<button type="button" class="folder-pill ${activeFolderFilter === f ? 'active' : ''}" onclick="setActiveFolderFilter('${escAttr(f)}')">📁 ${escHtml(f)} <span class="folder-count">${cnt}</span></button>`;
+  });
+  if (folders.length > 0 && unassignedCount > 0) {
+    html += `<button type="button" class="folder-pill ${activeFolderFilter === '__UNASSIGNED__' ? 'active' : ''}" onclick="setActiveFolderFilter('__UNASSIGNED__')">Chưa phân loại <span class="folder-count">${unassignedCount}</span></button>`;
+  }
+  fWrap.innerHTML = html;
+}
+
+function populateFolderSelectElement(selEl, selectedFolder, emptyLabel = 'Chưa phân loại') {
+  if (!selEl) return;
+  const folders = getPortFoldersList();
+  let opts = `<option value="">${escHtml(emptyLabel)}</option>`;
+  folders.forEach(f => {
+    opts += `<option value="${escAttr(f)}" ${f === selectedFolder ? 'selected' : ''}>📁 ${escHtml(f)}</option>`;
+  });
+  selEl.innerHTML = opts;
+  selEl.value = selectedFolder || '';
+}
+
+function createNewFolderPrompt() {
+  const name = prompt('Nhập tên Folder mới (VD: Hàn Quốc, Mỹ, Úc, Khách lẻ...):');
+  if (!name || !name.trim()) return;
+  const clean = name.trim();
+  if (!Array.isArray(state.folders)) state.folders = [];
+  if (!state.folders.includes(clean)) {
+    state.folders.push(clean);
+    saveState();
+  }
+  setActiveFolderFilter(clean);
+  renderPortConfig();
+  showToast(`Đã tạo folder "${clean}"`);
+}
+
+function moveActivePortToFolder(folderName) {
+  const p = getActivePort();
+  if (!p) return;
+  const clean = String(folderName || '').trim();
+  if (clean) {
+    p.folder = clean;
+    if (!Array.isArray(state.folders)) state.folders = [];
+    if (!state.folders.includes(clean)) state.folders.push(clean);
+  } else {
+    delete p.folder;
+  }
+  saveState();
+  renderPortTabs();
+  renderPortConfig();
+  showToast(clean ? `Đã chuyển "${p.name}" vào folder "${clean}"` : `Đã bỏ "${p.name}" khỏi folder`);
+}
+
+function openFolderManagerModal() {
+  renderFolderManagerModal();
+  const modal = document.getElementById('folderManagerModal');
+  if (modal && typeof modal.showModal === 'function') modal.showModal();
+}
+
+function renderFolderManagerModal() {
+  const fList = document.getElementById('fmFolderList');
+  const pList = document.getElementById('fmPortAssignList');
+  const q = (document.getElementById('fmPortSearch')?.value || '').trim().toLowerCase();
+  const folders = getPortFoldersList();
+
+  if (fList) {
+    if (!folders.length) {
+      fList.innerHTML = `<div style="font-size:12px; color:var(--text-muted); padding:6px 0;">Chưa có folder nào. Hãy tạo folder mới ở ô trên.</div>`;
+    } else {
+      fList.innerHTML = folders.map(f => {
+        const cnt = state.ports.filter(p => String(p.folder || '').trim() === f).length;
+        return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:6px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface-alt);">
+          <span style="font-weight:600; font-size:12.5px;">📁 ${escHtml(f)} <span style="font-weight:500; color:var(--text-muted);">(${cnt} cảng)</span></span>
+          <div style="display:flex; gap:5px;">
+            <button type="button" class="xs" onclick="fmRenameFolder('${escAttr(f)}')">Đổi tên</button>
+            <button type="button" class="xs danger-ghost" onclick="fmDeleteFolder('${escAttr(f)}')">Xóa folder</button>
+          </div>
+        </div>`;
+      }).join('');
+    }
+  }
+
+  if (pList) {
+    const filteredPorts = state.ports.filter(p => !q || String(p.name || '').toLowerCase().includes(q) || String(p.code || '').toLowerCase().includes(q));
+    pList.innerHTML = filteredPorts.map(p => {
+      const curF = String(p.folder || '').trim();
+      const opts = `<option value="">-- Chưa phân loại --</option>` + folders.map(f => `<option value="${escAttr(f)}" ${f === curF ? 'selected' : ''}>📁 ${escHtml(f)}</option>`).join('');
+      return `<div style="display:flex; align-items:center; justify-content:space-between; gap:8px; padding:5px 8px; border:1px solid var(--border); border-radius:7px;">
+        <span style="font-size:12.5px; font-weight:600; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${escHtml(p.name)}</span>
+        <select style="width:170px; padding:3px 6px; font-size:12px;" onchange="fmAssignPortFolder('${escAttr(p.id)}', this.value)">${opts}</select>
+      </div>`;
+    }).join('');
+  }
+}
+
+function fmAddFolder() {
+  const inp = document.getElementById('fmNewFolderName');
+  const clean = String(inp?.value || '').trim();
+  if (!clean) return;
+  if (!Array.isArray(state.folders)) state.folders = [];
+  if (!state.folders.includes(clean)) state.folders.push(clean);
+  if (inp) inp.value = '';
+  saveState();
+  renderFolderManagerModal();
+  renderPortTabs();
+  renderPortConfig();
+  showToast(`Đã tạo folder "${clean}"`);
+}
+
+function fmRenameFolder(oldName) {
+  const newName = prompt(`Đổi tên folder "${oldName}" thành:`, oldName);
+  if (!newName || !newName.trim() || newName.trim() === oldName) return;
+  const clean = newName.trim();
+  if (!Array.isArray(state.folders)) state.folders = [];
+  state.folders = state.folders.map(f => f === oldName ? clean : f);
+  if (!state.folders.includes(clean)) state.folders.push(clean);
+  state.ports.forEach(p => { if (String(p.folder || '').trim() === oldName) p.folder = clean; });
+  if (activeFolderFilter === oldName) activeFolderFilter = clean;
+  saveState();
+  renderFolderManagerModal();
+  renderPortTabs();
+  renderPortConfig();
+  showToast(`Đã đổi tên folder thành "${clean}"`);
+}
+
+function fmDeleteFolder(folderName) {
+  if (!confirm(`Xóa folder "${folderName}"?\n(Các cảng bên trong KHÔNG bị xóa, chỉ chuyển về "Chưa phân loại")`)) return;
+  if (Array.isArray(state.folders)) {
+    state.folders = state.folders.filter(f => f !== folderName);
+  }
+  state.ports.forEach(p => { if (String(p.folder || '').trim() === folderName) delete p.folder; });
+  if (activeFolderFilter === folderName) activeFolderFilter = '__ALL__';
+  saveState();
+  renderFolderManagerModal();
+  renderPortTabs();
+  renderPortConfig();
+  showToast(`Đã xóa folder "${folderName}" (dữ liệu cảng được giữ nguyên)`);
+}
+
+function fmAssignPortFolder(portId, folderName) {
+  const p = state.ports.find(x => x.id === portId);
+  if (!p) return;
+  const clean = String(folderName || '').trim();
+  if (clean) p.folder = clean;
+  else delete p.folder;
+  saveState();
+  renderPortTabs();
+  renderPortConfig();
+}
+
 function renderPortTabs() {
+  renderFolderTabs();
   const wrap = document.getElementById('portTabs');
   wrap.innerHTML = '';
-  let prevGroup = null;
-  state.ports.forEach(p => {
-    const grp = p.marketGroup === 'kr' ? 'kr' : 'intl';
-    if (prevGroup && prevGroup !== grp) {
-      const div = document.createElement('span');
-      div.className = 'port-divider';
-      div.setAttribute('aria-hidden', 'true');
-      wrap.appendChild(div);
+
+  const curPort = getActivePort();
+  populateFolderSelectElement(document.getElementById('portQuickFolderSelect'), String(curPort?.folder || '').trim(), '📁 Chuyển vào folder...');
+
+  const visiblePorts = state.ports.filter(p => {
+    const pf = String(p.folder || '').trim();
+    if (activeFolderFilter === '__UNASSIGNED__' && pf !== '') return false;
+    if (activeFolderFilter !== '__ALL__' && activeFolderFilter !== '__UNASSIGNED__' && pf !== activeFolderFilter) return false;
+    if (portSearchQuery) {
+      const hay = `${p.name || ''} ${p.code || ''} ${pf}`.toLowerCase();
+      if (!hay.includes(portSearchQuery)) return false;
     }
-    prevGroup = grp;
-    const fr = p.fees.find(f => f.enabled && (f.id === 'freight' || f.name.toLowerCase().includes('cước')));
-    const frLabel = fr ? (fr.currency === 'USD' ? `$${fr.amount}` : `${fmtInt(fr.amount)}đ`) : '';
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'port-tab' + (p.id === activePortId ? ' active' : '');
-    btn.innerHTML = `${escHtml(p.name)}${frLabel ? `<span class="freight-pill">(${frLabel})</span>` : ''}`;
-    btn.onclick = () => {
-      activePortId = p.id;
-      const pItems = getPortItems(p);
-      if (!pItems.some(i => i.id === selectedItemId)) {
-        selectedItemId = pItems[0]?.id || null;
-      }
-      renderAll();
-    };
-    wrap.appendChild(btn);
+    return true;
   });
+
+  if (!visiblePorts.length) {
+    wrap.innerHTML = `<span style="font-size:12px; color:var(--text-muted); padding:4px 6px;">Không có cảng nào trong mục này${portSearchQuery ? ' khớp từ khóa tìm kiếm' : ''}.</span>`;
+  } else {
+    let prevGroup = null;
+    visiblePorts.forEach(p => {
+      const grp = p.marketGroup === 'kr' ? 'kr' : 'intl';
+      if (prevGroup && prevGroup !== grp && activeFolderFilter === '__ALL__' && !portSearchQuery) {
+        const div = document.createElement('span');
+        div.className = 'port-divider';
+        div.setAttribute('aria-hidden', 'true');
+        wrap.appendChild(div);
+      }
+      prevGroup = grp;
+      const fr = p.fees.find(f => f.enabled && (f.id === 'freight' || f.name.toLowerCase().includes('cước')));
+      const frLabel = fr ? (fr.currency === 'USD' ? `$${fr.amount}` : `${fmtInt(fr.amount)}đ`) : '';
+      const pf = String(p.folder || '').trim();
+      const folderTag = (activeFolderFilter === '__ALL__' && pf) ? `<span style="font-size:10px; opacity:0.72; margin-right:4px;">[${escHtml(pf)}]</span>` : '';
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'port-tab' + (p.id === activePortId ? ' active' : '');
+      btn.innerHTML = `${folderTag}${escHtml(p.name)}${frLabel ? `<span class="freight-pill">(${frLabel})</span>` : ''}`;
+      btn.onclick = () => {
+        activePortId = p.id;
+        const pItems = getPortItems(p);
+        if (!pItems.some(i => i.id === selectedItemId)) {
+          selectedItemId = pItems[0]?.id || null;
+        }
+        renderAll();
+      };
+      wrap.appendChild(btn);
+    });
+  }
   document.getElementById('btnDeletePort').disabled = state.ports.length <= 1;
   updateNavBadges();
 }
@@ -2813,6 +3170,7 @@ function renderPortConfig() {
   document.getElementById('cfgIncoterm').value = p.incoterm || 'CIF';
   document.getElementById('cfgContainer').value = p.containerType || "1 x 20'DC";
   document.getElementById('cfgNote').value = p.note || '';
+  populateFolderSelectElement(document.getElementById('cfgPortFolder'), String(p.folder || '').trim(), 'Chưa phân loại');
   document.getElementById('cfgRoundMode').value = p.roundMode || 'auto';
   updateConfigSummaryStrip();
 }
@@ -3308,7 +3666,159 @@ function renderInspector() {
       • Tỷ giá bán: <strong>${fmtInt(p.sellRate)}</strong> · Tỷ giá mua: <strong>${fmtInt(p.buyRate)}</strong><br>
       • Gợi ý bán: <strong style="color:var(--primary-light)">$${fmtDec(c.suggested,2)}/${escHtml(e.unit)}</strong> → dự kiến tổng lãi <strong>${fmtInt(c.estProfitAtSuggest)} đ</strong>
     </div>
+
+    ${(() => {
+      const spec = parseQuoteSizeAndWeight(p, c, p.containerType || "1 x 20'DC", '', false);
+      const ov = getQuoteItemSpecOverride(p.id, e.id);
+      const uNorm = normalizeUnit(e.unit);
+      const upName = String(e.name || '').toUpperCase();
+      const isIrreg = upName.includes('STEPSTONE') || upName.includes('CRAZY') || upName.includes('IRREGULAR') || /\bSV[35Q]\b/.test(upName);
+      const wtLabel = isPackUnit(uNorm) ? 'kg/kiện' : (uNorm === 'PCS' ? 'kg/viên' : 'kg/m²');
+      const wtShow = ov.wtPerUnit !== undefined ? ov.wtPerUnit : (spec.wtPerUnitNum !== null ? String(spec.wtPerUnitNum) : '');
+      const sizeShow = ov.sizeMm !== undefined ? ov.sizeMm : (spec.sizeMm ? spec.sizeMm.replace(/\s*×\s*/g, 'x') : '');
+      const pcsPltShow = ov.pcsPallet !== undefined ? ov.pcsPallet : (spec.pcsPalletNum !== null ? String(spec.pcsPalletNum) : '');
+      const cratesShow = spec.cratesNum !== null ? String(spec.cratesNum) : '';
+      const pcsContShow = ov.pcsCont !== undefined ? ov.pcsCont : (spec.areaInfo.pcs !== null ? String(spec.areaInfo.pcs) : '');
+      const m2ContShow = ov.m2Cont !== undefined ? ov.m2Cont : (spec.areaInfo.m2 !== null ? String(spec.areaInfo.m2) : '');
+      const kgContShow = ov.kgCont !== undefined ? ov.kgCont : (spec.kgContNum !== null ? String(spec.kgContNum) : '');
+      const hasPackOv = ['sizeMm','pcsPallet','pcsCont','m2Cont','wtPerUnit','kgCont'].some(k => ov[k] !== undefined);
+      const sid = escAttr(e.id);
+      return `
+        <div style="margin-top:10px; padding-top:10px; border-top:1px dashed var(--border);">
+          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px; flex-wrap:wrap;">
+            <strong style="font-size:12px; color:var(--navy);">Quy cách đóng kiện</strong>
+            <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
+              <button type="button" class="xs primary" onclick="pullPackingToSelectedItem()" title="Lấy kết quả đang tính bên tab Tính Thùng điền vào mã này">Lấy từ Tính Thùng</button>
+              <button type="button" class="xs" onclick="switchTab('panelPacking')" title="Mở tab Tính Thùng với mã này">Mở Tính Thùng</button>
+              ${hasPackOv ? `<button type="button" class="xs danger-ghost" onclick="resetInspectorPackSpec('${sid}')" title="Xóa số tự điền, quay về tự tính">Mặc định</button>` : ''}
+            </div>
+          </div>
+          <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px;">
+            <div class="field">
+              <label style="font-size:11px;">Size (mm)</label>
+              <input type="text" value="${escAttr(sizeShow)}" placeholder="VD: 100x200x50" style="width:100%; text-align:center; font-size:12px; padding:4px 6px;" onchange="onInspectorPackSpecChange('${sid}','sizeMm',this.value)">
+            </div>
+            <div class="field">
+              <label style="font-size:11px;">Viên / Pallet</label>
+              <input type="text" value="${escAttr(pcsPltShow)}" placeholder="—" class="num" style="width:100%; text-align:right; font-size:12px; padding:4px 6px;" onchange="onInspectorPackSpecChange('${sid}','pcsPallet',this.value)">
+            </div>
+            <div class="field">
+              <label style="font-size:11px;">Crate / Cont</label>
+              <input type="text" value="${escAttr(cratesShow)}" placeholder="—" class="num" style="width:100%; text-align:right; font-size:12px; padding:4px 6px;" onchange="onInspectorCratesChange('${sid}',this.value)">
+            </div>
+            <div class="field">
+              <label style="font-size:11px;">Viên / Cont</label>
+              <input type="text" value="${escAttr(pcsContShow)}" placeholder="—" class="num" style="width:100%; text-align:right; font-size:12px; padding:4px 6px;" onchange="onInspectorPackSpecChange('${sid}','pcsCont',this.value)">
+            </div>
+            <div class="field">
+              <label style="font-size:11px;">m² / Cont</label>
+              <input type="text" value="${escAttr(m2ContShow)}" placeholder="${(isPackUnit(uNorm) || isIrreg) ? 'Kiện/SV' : '—'}" class="num" style="width:100%; text-align:right; font-size:12px; padding:4px 6px;" onchange="onInspectorPackSpecChange('${sid}','m2Cont',this.value)">
+            </div>
+            <div class="field">
+              <label style="font-size:11px;">${wtLabel}</label>
+              <input type="text" value="${escAttr(wtShow)}" placeholder="—" class="num" style="width:100%; text-align:right; font-size:12px; padding:4px 6px;" onchange="onInspectorPackSpecChange('${sid}','wtPerUnit',this.value)" title="Đơn trọng theo ĐVT (${wtLabel})">
+            </div>
+            <div class="field" style="grid-column:span 3; display:flex; flex-direction:row; align-items:center; justify-content:space-between; background:var(--surface-alt); border:1px solid var(--border); border-radius:6px; padding:4px 8px;">
+              <label style="font-size:11.5px; font-weight:600; color:var(--text-secondary); margin:0;">Tổng cân nặng 1 Cont (kg/cont):</label>
+              <input type="text" value="${escAttr(kgContShow)}" placeholder="—" class="num" style="width:110px; text-align:right; font-size:12.5px; font-weight:700; padding:3px 6px;" onchange="onInspectorPackSpecChange('${sid}','kgCont',this.value)">
+            </div>
+          </div>
+        </div>
+      `;
+    })()}
   `;
+}
+
+function resetInspectorPackSpec(itemId) {
+  const p = getActivePort();
+  if (!p) return;
+  ['sizeMm','pcsPallet','pcsCont','m2Cont','wtPerUnit','kgCont'].forEach(k => setQuoteItemSpecOverride(p.id, itemId, k, ''));
+  updateRowCalculatedCells(itemId);
+  renderInspector();
+  showToast('Đã khôi phục quy cách đóng kiện mặc định');
+}
+
+function onInspectorPackSpecChange(itemId, field, val) {
+  const p = getActivePort();
+  const item = state.items.find(i => i.id === itemId);
+  if (!p || !item) return;
+  const cleanVal = String(val || '').trim();
+  setQuoteItemSpecOverride(p.id, itemId, field, cleanVal);
+
+  const c = calculateItem(p, item);
+  const crates = (c.eff.crates && c.eff.crates > 0) ? c.eff.crates : (isPackUnit(normalizeUnit(c.eff.unit)) ? c.eff.qty : 0);
+  const num = parseFloat(cleanVal.replace(/,/g, ''));
+
+  if (field === 'sizeMm') {
+    setQuoteItemSpecOverride(p.id, itemId, 'm2Cont', '');
+    setQuoteItemSpecOverride(p.id, itemId, 'kgCont', '');
+  } else if (field === 'pcsPallet') {
+    if (Number.isFinite(num) && num > 0 && crates > 0) {
+      setQuoteItemSpecOverride(p.id, itemId, 'pcsCont', String(Math.round(num * crates)));
+    }
+    setQuoteItemSpecOverride(p.id, itemId, 'm2Cont', '');
+    setQuoteItemSpecOverride(p.id, itemId, 'kgCont', '');
+  } else if (field === 'pcsCont') {
+    setQuoteItemSpecOverride(p.id, itemId, 'pcsPallet', '');
+    setQuoteItemSpecOverride(p.id, itemId, 'm2Cont', '');
+    setQuoteItemSpecOverride(p.id, itemId, 'kgCont', '');
+  } else if (field === 'm2Cont' || field === 'wtPerUnit') {
+    setQuoteItemSpecOverride(p.id, itemId, 'kgCont', '');
+  }
+
+  updateRowCalculatedCells(itemId);
+  renderInspector();
+}
+
+function onInspectorCratesChange(itemId, val) {
+  const p = getActivePort();
+  if (!p) return;
+  const num = parseFloat(String(val || '').replace(/,/g, ''));
+  if (Number.isFinite(num) && num >= 0) {
+    if (!p.overrides[itemId]) p.overrides[itemId] = {};
+    p.overrides[itemId].crates = num;
+    const ov = getQuoteItemSpecOverride(p.id, itemId);
+    const pcsPlt = parseFloat(String(ov.pcsPallet || '').replace(/,/g, ''));
+    if (Number.isFinite(pcsPlt) && pcsPlt > 0 && num > 0) {
+      setQuoteItemSpecOverride(p.id, itemId, 'pcsCont', String(Math.round(pcsPlt * num)));
+      setQuoteItemSpecOverride(p.id, itemId, 'm2Cont', '');
+      setQuoteItemSpecOverride(p.id, itemId, 'kgCont', '');
+    }
+    saveState();
+    renderAll();
+  }
+}
+
+function pullPackingToSelectedItem() {
+  const p = getActivePort();
+  const item = state.items.find(i => i.id === selectedItemId);
+  if (!p || !item) { showToast('Vui lòng chọn 1 mã hàng trước'); return; }
+  const r = packState.lastResult || (typeof packCalculateAndRender === 'function' ? (packCalculateAndRender(), packState.lastResult) : null);
+  if (!r) { showToast('Chưa có dữ liệu bên tab Tính Thùng'); return; }
+  const sizeMm = r.shape === 'circle'
+    ? `D${Math.round(r.sL * 10)}x${Math.round(r.sT * 10)}`
+    : `${Math.round(r.sL * 10)}x${Math.round(r.sW * 10)}x${Math.round(r.sT * 10)}`;
+  const uNorm = normalizeUnit(getEffectiveItem(p, item).unit);
+  const upItem = String(item.name || '').toUpperCase();
+  const isIrreg = upItem.includes('STEPSTONE') || upItem.includes('CRAZY') || upItem.includes('IRREGULAR') || /\bSV[35Q]\b/.test(upItem);
+  const wtPerUnitVal = isPackUnit(uNorm)
+    ? Math.round(r.netWtCrateKg || 0)
+    : (uNorm === 'PCS' ? Number((r.unitWtKg || 0).toFixed(2)) : Number((r.kgPerM2 || 0).toFixed(1)));
+  setQuoteItemSpecOverride(p.id, item.id, 'sizeMm', sizeMm);
+  setQuoteItemSpecOverride(p.id, item.id, 'pcsPallet', String(r.piecesPerCrate || ''));
+  setQuoteItemSpecOverride(p.id, item.id, 'pcsCont', String(r.contTotalPcs || ''));
+  if (uNorm === 'm2' || (uNorm === 'PCS' && !isIrreg)) {
+    setQuoteItemSpecOverride(p.id, item.id, 'm2Cont', String(Number((r.contTotalM2 || 0).toFixed(2))));
+  } else {
+    setQuoteItemSpecOverride(p.id, item.id, 'm2Cont', '');
+  }
+  if (wtPerUnitVal > 0) setQuoteItemSpecOverride(p.id, item.id, 'wtPerUnit', String(wtPerUnitVal));
+  setQuoteItemSpecOverride(p.id, item.id, 'kgCont', String(Math.round((r.contTotalTons || 0) * 1000)));
+  if (!p.overrides[item.id]) p.overrides[item.id] = {};
+  p.overrides[item.id].crates = r.cratesPerCont;
+  saveState();
+  renderAll();
+  showToast(`Đã lấy thông số từ Tính Thùng cho ${item.name}`);
 }
 
 function renderComparePanel() {
@@ -3885,6 +4395,8 @@ function openNewPortModal() {
   document.getElementById('npFreight').value = '0';
   document.getElementById('npIncoterm').value = cur.incoterm || 'FOB';
   document.getElementById('npContainer').value = cur.containerType || "1 x 20'DC";
+  const defaultFolder = (activeFolderFilter !== '__ALL__' && activeFolderFilter !== '__UNASSIGNED__') ? activeFolderFilter : String(cur.folder || '').trim();
+  populateFolderSelectElement(document.getElementById('npFolder'), defaultFolder, 'Chưa phân loại');
   document.getElementById('npAddCrateFee').checked = false;
   newPortSelectedIds = new Set();
   const srch = document.getElementById('npItemSearch');
@@ -3922,6 +4434,9 @@ function confirmNewPort() {
   np.id = 'port_' + Date.now();
   np.name = name;
   np.code = code;
+  const chosenFolder = String(document.getElementById('npFolder')?.value || '').trim();
+  if (chosenFolder) np.folder = chosenFolder;
+  else delete np.folder;
   np.incoterm = incoterm;
   np.containerType = containerType;
   np.note = `${name} · ${incoterm} · ${containerType}`;
@@ -4462,6 +4977,12 @@ function parseQuoteSizeAndWeight(port, c, volumeStr, crateCostOverride, isEn, sp
 
   const prodName = ov.name !== undefined ? ov.name : rawName;
   const sizeMm = ov.sizeMm !== undefined ? ov.sizeMm : autoSizeMm;
+  const effDims = (ov.sizeMm ? parseStoneDimsFromName(ov.sizeMm) : null) || dims;
+  const areaOnePieceM2 = (effDims && effDims.L > 0)
+    ? (effDims.shape === 'circle'
+      ? Math.PI * Math.pow((effDims.L / 2) / 100, 2)
+      : (effDims.L / 100) * (effDims.W / 100))
+    : 0;
 
   let cratesNum = autoCratesNum;
   let cratesText = autoCratesText;
@@ -4486,6 +5007,9 @@ function parseQuoteSizeAndWeight(port, c, volumeStr, crateCostOverride, isEn, sp
     areaInfo.pcsManual = true;
   }
 
+  const upName = rawName.toUpperCase();
+  const isIrregularItem = upName.includes('STEPSTONE') || upName.includes('CRAZY') || upName.includes('IRREGULAR') || /\bSV[35Q]\b/.test(upName);
+
   if (ov.m2Cont !== undefined) {
     const rawM2 = ov.m2Cont.trim();
     const numClean = rawM2.replace(/,/g, '');
@@ -4500,6 +5024,11 @@ function parseQuoteSizeAndWeight(port, c, volumeStr, crateCostOverride, isEn, sp
       areaInfo.m2Text = rawM2;
     }
     areaInfo.m2Manual = true;
+  } else if (uStr === 'PCS' && !isIrregularItem && areaInfo.pcs !== null && areaInfo.pcs > 0 && areaOnePieceM2 > 0) {
+    const calcM2 = Number((areaInfo.pcs * areaOnePieceM2).toFixed(2));
+    areaInfo.m2 = calcM2;
+    areaInfo.m2Approx = !!(effDims && effDims.shape === 'circle');
+    areaInfo.m2Text = (areaInfo.m2Approx ? '~' : '') + fmtDec(calcM2, Number.isInteger(calcM2) ? 0 : 2);
   }
 
   const unitText = ov.unit !== undefined ? ov.unit : autoUnitText;
@@ -4516,7 +5045,42 @@ function parseQuoteSizeAndWeight(port, c, volumeStr, crateCostOverride, isEn, sp
     }
   }
 
-  const weightText = ov.weightText !== undefined ? ov.weightText : '';
+  let wtPerUnitNum = null;
+  if (ov.wtPerUnit !== undefined && String(ov.wtPerUnit).trim() !== '') {
+    const wClean = String(ov.wtPerUnit).replace(/,/g, '').trim();
+    if (/^\d+(?:\.\d+)?$/.test(wClean)) wtPerUnitNum = parseFloat(wClean);
+  }
+  if (wtPerUnitNum === null) {
+    if (isPackUnit(uStr)) {
+      if (upName.includes('STEPSTONE') || upName.includes('CRAZY') || upName.includes('IRREGULAR') || /\bSV[35Q]\b/.test(upName)) {
+        wtPerUnitNum = 1250;
+      }
+    } else if (uStr === 'PCS') {
+      if (areaOnePieceM2 > 0 && effDims && effDims.T > 0 && typeof getDefaultKgPerM2 === 'function') {
+        wtPerUnitNum = Number((areaOnePieceM2 * getDefaultKgPerM2(effDims.T)).toFixed(2));
+      }
+    } else {
+      if (effDims && effDims.T > 0 && typeof getDefaultKgPerM2 === 'function') {
+        wtPerUnitNum = getDefaultKgPerM2(effDims.T);
+      }
+    }
+  }
+
+  let kgContNum = null;
+  if (isPackUnit(uStr)) {
+    if (cratesNum > 0 && wtPerUnitNum > 0) kgContNum = Math.round(cratesNum * wtPerUnitNum);
+  } else if (uStr === 'PCS') {
+    if (areaInfo.pcs > 0 && wtPerUnitNum > 0) kgContNum = Math.round(areaInfo.pcs * wtPerUnitNum);
+  } else {
+    if (areaInfo.m2 > 0 && wtPerUnitNum > 0) kgContNum = Math.round(areaInfo.m2 * wtPerUnitNum);
+  }
+  if (ov.kgCont !== undefined) {
+    const kClean = String(ov.kgCont).replace(/,/g, '').trim();
+    kgContNum = /^\d+(?:\.\d+)?$/.test(kClean) ? Math.round(parseFloat(kClean)) : null;
+  }
+  const contTonsNum = kgContNum !== null ? Number((kgContNum / 1000).toFixed(2)) : null;
+  const autoWeightText = contTonsNum !== null ? `${fmtDec(contTonsNum, 2)} T/cont` : '';
+  const weightText = ov.weightText !== undefined ? ov.weightText : autoWeightText;
   const crateCostText = ov.crateCost !== undefined ? ov.crateCost : autoCrateCostText;
 
   let priceNum = autoPriceNum;
@@ -4527,8 +5091,19 @@ function parseQuoteSizeAndWeight(port, c, volumeStr, crateCostOverride, isEn, sp
     }
   }
 
+  let pcsPalletNum = (areaInfo.pcs && areaInfo.pcs > 0 && cratesNum && cratesNum > 0)
+    ? Math.round(areaInfo.pcs / cratesNum)
+    : null;
+  let pcsPalletText = pcsPalletNum !== null ? ((areaInfo.pcsApprox ? '~' : '') + fmtInt(pcsPalletNum)) : '';
+  if (ov.pcsPallet !== undefined) {
+    const ppClean = ov.pcsPallet.replace(/,/g, '');
+    pcsPalletNum = /^\d+(?:\.\d+)?$/.test(ppClean) ? parseFloat(ppClean) : null;
+    pcsPalletText = ov.pcsPallet;
+  }
+
   return {
-    prodName, sizeMm, cratesNum, cratesText,
+    prodName, sizeMm, effDims, areaOnePieceM2, cratesNum, cratesText,
+    pcsPalletNum, pcsPalletText, wtPerUnitNum, kgContNum, contTonsNum,
     weightText, crateCostText, areaInfo,
     autoM2Text, autoPcsText, unitText, qtyNum, qtyText, priceNum,
     hasOverride: Object.keys(ov).length > 0
@@ -4583,6 +5158,7 @@ function collectQuoteOpts() {
     showCompany: checkedOr('qShowCompany', true),
     showSize: checkedOr('qShowSize', true),
     showCrates: checkedOr('qShowCrates', true),
+    showPcsPallet: checkedOr('qShowPcsPallet', false),
     showM2Cont: checkedOr('qShowM2Cont', true),
     showPcsCont: checkedOr('qShowPcsCont', false),
     showWeight: checkedOr('qShowWeight', true),
@@ -4777,6 +5353,7 @@ function buildQuotePaperHtml(port, opts) {
   ];
   if (opts.showSize) cols.push({ key: 'size', label: isEn ? 'Size (mm)' : 'Kích thước (mm)', align: 'center', w: '102px' });
   if (opts.showCrates) cols.push({ key: 'crates', label: isEn ? 'Crates / Cont' : 'Số kiện / cont', align: 'center', w: '64px' });
+  if (opts.showPcsPallet) cols.push({ key: 'pcsPallet', label: isEn ? 'Pcs / Pallet' : 'Viên / Pallet', align: 'right', w: '66px' });
   if (opts.showPcsCont) cols.push({ key: 'pcsCont', label: isEn ? 'Pcs / Cont' : 'Viên / cont', align: 'right', w: '66px' });
   if (opts.showM2Cont !== false) cols.push({ key: 'm2Cont', label: isEn ? 'M2 / Cont' : 'M2 / cont', align: 'right', w: '68px' });
   cols.push({ key: 'unit', label: isEn ? 'Unit' : 'ĐVT', align: 'center', w: '54px' });
@@ -4801,6 +5378,7 @@ function buildQuotePaperHtml(port, opts) {
       if (col.key === 'product') return `<td class="prod">${ce(sid, 'name', spec.prodName, isEn ? 'Product name' : 'Tên hàng')}</td>`;
       if (col.key === 'size') return `<td class="ctr">${ce(sid, 'sizeMm', spec.sizeMm, isEn ? 'Fill size' : 'Tự điền')}</td>`;
       if (col.key === 'crates') return `<td class="ctr">${ce(sid, 'crates', spec.cratesText, '—')}</td>`;
+      if (col.key === 'pcsPallet') return `<td class="num-c">${ce(sid, 'pcsPallet', spec.pcsPalletText, '—')}</td>`;
       if (col.key === 'pcsCont') return `<td class="num-c">${ce(sid, 'pcsCont', spec.areaInfo.pcsText, isEn ? 'Fill pcs' : 'Tự điền')}</td>`;
       if (col.key === 'm2Cont') return `<td class="num-c">${ce(sid, 'm2Cont', spec.areaInfo.m2Text, isEn ? 'Fill m2' : 'Tự điền')}</td>`;
       if (col.key === 'unit') return `<td class="ctr"><span class="qp-unit-badge">${ce(sid, 'unit', spec.unitText, 'Unit')}</span></td>`;
@@ -5362,37 +5940,41 @@ function parseStoneDimsFromName(name) {
   return null;
 }
 
-function loadPackingFromItem(itemId) {
+function loadPackingFromItem(itemId, silent = false) {
   if (!itemId) return;
   const item = state.items.find(i => i.id === itemId);
   if (!item) return;
-  const u = normalizeUnit(item.unit);
-  const up = String(item.name || '').toUpperCase();
+  const p = getActivePort();
+  const eff = p ? getEffectiveItem(p, item) : item;
+  const u = normalizeUnit(eff.unit);
+  const up = String(eff.name || '').toUpperCase();
   const isFreeform = up.includes('STEPSTONE') || up.includes('CRAZY') || up.includes('IRREGULAR') || /\bSV[35Q]\b/.test(up) || up.includes('BAZAN (RIVER');
-  const dims = parseStoneDimsFromName(item.name);
+  const dims = parseStoneDimsFromName(eff.name);
   const targetMode = isPackUnit(u) ? 'per_crate' : (u === 'PCS' ? 'per_piece' : 'per_m2');
+  const ov = p ? getQuoteItemSpecOverride(p.id, eff.id) : {};
+  const savedWt = (ov.wtPerUnit !== undefined && String(ov.wtPerUnit).trim() !== '') ? String(ov.wtPerUnit).trim() : '';
   if (isFreeform) {
     const T = (dims && dims.T) ? dims.T : (up.includes('30') || up.includes('SV3') || up.includes('HONE') ? 3 : 5);
     document.getElementById('pkStoneT').value = T;
-    document.getElementById('pkCustomWt').value = isPackUnit(u) ? '1250' : '';
+    document.getElementById('pkCustomWt').value = savedWt || (isPackUnit(u) ? '1250' : '');
     setPackWeightMode(targetMode, true);
     setPackShape('irregular', true);
     packCalculateAndRender();
-    showToast(`Đã nạp ${item.name} · Chế độ Đá Tự Do (tính ~m2 xấp xỉ theo dày ${T} cm)`);
+    if (!silent) showToast(`Đã nạp ${eff.name} · Chế độ Đá Tự Do (tính ~m2 xấp xỉ theo dày ${T} cm)`);
   } else if (dims) {
     document.getElementById('pkStoneL').value = dims.L;
     document.getElementById('pkStoneW').value = dims.W;
     document.getElementById('pkStoneT').value = dims.T;
     const standEl = document.getElementById('pkBoxStand');
     if (standEl) standEl.checked = (dims.shape === 'box' && dims.T <= 2.5 && Math.max(dims.L, dims.W) >= 50);
-    document.getElementById('pkCustomWt').value = '';
+    document.getElementById('pkCustomWt').value = savedWt;
     setPackShape(dims.shape, true);
     setPackWeightMode(targetMode, true);
     packCalculateAndRender();
-    showToast(`Đã nạp ${item.name} (${dims.shape==='circle'?'Ø'+dims.L:dims.L+'×'+dims.W}×${dims.T} cm) · Cân theo ${targetMode==='per_crate'?'kg/kiện-thùng':(targetMode==='per_m2'?'kg/m2':'kg/PCS')}`);
+    if (!silent) showToast(`Đã nạp ${eff.name} (${dims.shape==='circle'?'Ø'+dims.L:dims.L+'×'+dims.W}×${dims.T} cm) · Cân theo ${targetMode==='per_crate'?'kg/kiện-thùng':(targetMode==='per_m2'?'kg/m2':'kg/PCS')}`);
   } else {
     setPackWeightMode(targetMode);
-    showToast('Đã chuyển chế độ cân theo ' + u + ', vui lòng nhập kích thước đá');
+    if (!silent) showToast('Đã chuyển chế độ cân theo ' + u + ', vui lòng nhập kích thước đá');
   }
   const pushU = document.getElementById('pkPushUnit');
   if (pushU) {
@@ -5517,6 +6099,47 @@ function safePosNum(v, fb) {
   return (typeof v === 'number' && Number.isFinite(v)) ? v : fb;
 }
 
+const DEFAULT_WT_STORAGE_KEY = 'vc_default_wt_by_t_v1';
+let defaultThicknessWeights = (() => {
+  try {
+    const raw = localStorage.getItem(DEFAULT_WT_STORAGE_KEY);
+    const p = raw ? JSON.parse(raw) : {};
+    return {
+      t2: (Number(p.t2) > 0) ? Number(p.t2) : 56,
+      t3: (Number(p.t3) > 0) ? Number(p.t3) : 81,
+      t5: (Number(p.t5) > 0) ? Number(p.t5) : 125
+    };
+  } catch { return { t2: 56, t3: 81, t5: 125 }; }
+})();
+
+function loadSavedDefaultThicknessWeights() {
+  const e2 = document.getElementById('pkDefWt2');
+  const e3 = document.getElementById('pkDefWt3');
+  const e5 = document.getElementById('pkDefWt5');
+  if (e2) e2.value = defaultThicknessWeights.t2;
+  if (e3) e3.value = defaultThicknessWeights.t3;
+  if (e5) e5.value = defaultThicknessWeights.t5;
+}
+
+function onDefaultThicknessWeightChange() {
+  const v2 = parseFloat(document.getElementById('pkDefWt2')?.value);
+  const v3 = parseFloat(document.getElementById('pkDefWt3')?.value);
+  const v5 = parseFloat(document.getElementById('pkDefWt5')?.value);
+  if (Number.isFinite(v2) && v2 > 0) defaultThicknessWeights.t2 = v2;
+  if (Number.isFinite(v3) && v3 > 0) defaultThicknessWeights.t3 = v3;
+  if (Number.isFinite(v5) && v5 > 0) defaultThicknessWeights.t5 = v5;
+  try { localStorage.setItem(DEFAULT_WT_STORAGE_KEY, JSON.stringify(defaultThicknessWeights)); } catch {}
+  packCalculateAndRender();
+}
+
+function getDefaultKgPerM2(sT) {
+  const t = Number(sT) || 0;
+  if (Math.abs(t - 2) < 0.05) return defaultThicknessWeights.t2;
+  if (Math.abs(t - 3) < 0.05) return defaultThicknessWeights.t3;
+  if (Math.abs(t - 5) < 0.05) return defaultThicknessWeights.t5;
+  return t * 25.5;
+}
+
 function computePackMetrics(cfg) {
   const shape = cfg.shape || 'box';
   const sL = Math.max(1, safePosNum(cfg.sL, 10));
@@ -5539,8 +6162,8 @@ function computePackMetrics(cfg) {
   const maxStackOpt = safePosNum(cfg.maxStack, cfg.allowStack === false ? 1 : 0);
   const layGapPct = Math.max(0, Math.min(80, safePosNum(cfg.layGapPct, 0)));
 
-  // Silent thickness-based approximation when user leaves weight blank (~2.55 T/m3 -> 25.5 kg/m2 per 1cm, matching Bazan/Lava exports)
-  const approxKgPerM2 = sT * 25.5;
+  // Thickness-based default kg/m2 (editable: 2cm=56, 3cm=80-82, 5cm=125; fallback 25.5 kg/m2 per 1cm)
+  const approxKgPerM2 = getDefaultKgPerM2(sT);
   const hasCustom = typeof customWeightVal === 'number' && Number.isFinite(customWeightVal) && customWeightVal > 0;
 
   let volOneCm3, areaOneM2, approxUnitWtKg, columns = [], numLayers = 0, effStoneH = sT;
@@ -5789,6 +6412,7 @@ function packCalculateAndRender() {
 
   renderInverseCrateSuggestions();
   updatePushPreview();
+  if (typeof renderPackingSummaryTable === 'function') renderPackingSummaryTable();
   drawPack3D();
   drawPack2D();
   drawCont2D();
@@ -5954,6 +6578,28 @@ function pushPackingToSelectedItem() {
   p.overrides[item.id].unit = normalizeUnit(pv.unit);
   p.overrides[item.id].qty = pv.qty;
   p.overrides[item.id].crates = pv.crates;
+  const r = packState.lastResult;
+  if (r) {
+    const sizeMm = r.shape === 'circle'
+      ? `D${Math.round(r.sL * 10)}x${Math.round(r.sT * 10)}`
+      : `${Math.round(r.sL * 10)}x${Math.round(r.sW * 10)}x${Math.round(r.sT * 10)}`;
+    const uNorm = normalizeUnit(pv.unit);
+    const upItem = String(item.name || '').toUpperCase();
+    const isIrreg = upItem.includes('STEPSTONE') || upItem.includes('CRAZY') || upItem.includes('IRREGULAR') || /\bSV[35Q]\b/.test(upItem);
+    const wtPerUnitVal = isPackUnit(uNorm)
+      ? Math.round(r.netWtCrateKg || 0)
+      : (uNorm === 'PCS' ? Number((r.unitWtKg || 0).toFixed(2)) : Number((r.kgPerM2 || 0).toFixed(1)));
+    setQuoteItemSpecOverride(p.id, item.id, 'sizeMm', sizeMm);
+    setQuoteItemSpecOverride(p.id, item.id, 'pcsPallet', String(r.piecesPerCrate || ''));
+    setQuoteItemSpecOverride(p.id, item.id, 'pcsCont', String(r.contTotalPcs || ''));
+    if (uNorm === 'm2' || (uNorm === 'PCS' && !isIrreg)) {
+      setQuoteItemSpecOverride(p.id, item.id, 'm2Cont', String(Number((r.contTotalM2 || 0).toFixed(2))));
+    } else {
+      setQuoteItemSpecOverride(p.id, item.id, 'm2Cont', '');
+    }
+    if (wtPerUnitVal > 0) setQuoteItemSpecOverride(p.id, item.id, 'wtPerUnit', String(wtPerUnitVal));
+    setQuoteItemSpecOverride(p.id, item.id, 'kgCont', String(Math.round((r.contTotalTons || 0) * 1000)));
+  }
   saveState();
   switchTab('panelPricing');
   renderAll();
@@ -6305,6 +6951,185 @@ function exportPackingCsv() {
   const csv = '\uFEFF' + rows.map(row => row.map(v => `"${String(v).replace(/"/g,'""')}"`).join(',')).join('\n');
   downloadBlob(new Blob([csv], { type: 'text/csv;charset=utf-8;' }), `Tinh_Dong_Kien_${Date.now()}.csv`);
   showToast('Đã xuất bảng tính đóng kiện (.csv)');
+}
+
+const PACK_SUMMARY_STORAGE_KEY = 'vc_pack_summary_rows_v1';
+let packSummaryRows = (() => {
+  try {
+    const raw = localStorage.getItem(PACK_SUMMARY_STORAGE_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed : [];
+  } catch { return []; }
+})();
+
+function savePackSummaryRows() {
+  try { localStorage.setItem(PACK_SUMMARY_STORAGE_KEY, JSON.stringify(packSummaryRows)); } catch {}
+}
+
+function getLivePackingSummaryRow() {
+  const r = packState.lastResult;
+  if (!r) return null;
+  const sizeMm = r.shape === 'circle'
+    ? `D${Math.round(r.sL * 10)}x${Math.round(r.sT * 10)}`
+    : (r.shape === 'irregular'
+      ? `Tự do t${Math.round(r.sT * 10)}`
+      : `${Math.round(r.sL * 10)}x${Math.round(r.sW * 10)}x${Math.round(r.sT * 10)}`);
+  const selEl = document.getElementById('pkLoadItem');
+  const selLabel = (selEl && selEl.value && selEl.selectedOptions?.[0]?.textContent) ? selEl.selectedOptions[0].textContent.split('(')[0].trim() : '';
+  return {
+    label: selLabel || `Đang tính (${r.cL}×${r.cW}×${r.cH}cm)`,
+    sizeMm,
+    pcsPerPallet: r.piecesPerCrate || 0,
+    cratesPerCont: r.cratesPerCont || 0,
+    pcsPerCont: r.contTotalPcs || 0,
+    m2PerCont: Number((r.contTotalM2 || 0).toFixed(2)),
+    contTons: Number((r.contTotalTons || 0).toFixed(2)),
+    isApprox: !!r.isApproxM2 || r.shape === 'irregular'
+  };
+}
+
+function renderPackingSummaryTable() {
+  const tbody = document.getElementById('pkSummaryTableBody');
+  if (!tbody) return;
+  const live = getLivePackingSummaryRow();
+  let html = '';
+  if (live) {
+    html += `<tr style="background:#eff6ff;">
+      <td style="text-align:left; font-weight:600; color:#1e40af;">▶ ${escHtml(live.label)} <span style="font-size:10.5px; font-weight:500; color:#3b82f6;">(Hiện tại)</span></td>
+      <td class="num" style="text-align:center; font-weight:600;">${escHtml(live.sizeMm)}</td>
+      <td class="num" style="text-align:right;">${fmtInt(live.pcsPerPallet)}</td>
+      <td class="num" style="text-align:right;">${fmtInt(live.cratesPerCont)}</td>
+      <td class="num" style="text-align:right; font-weight:700;">${fmtInt(live.pcsPerCont)}</td>
+      <td class="num" style="text-align:right; font-weight:700;">${live.isApprox ? '~' : ''}${fmtDec(live.m2PerCont, Number.isInteger(live.m2PerCont) ? 0 : 2)}</td>
+      <td class="num" style="text-align:right; font-weight:700; color:#0f766e;">${fmtDec(live.contTons, 2)}</td>
+      <td style="text-align:center;"><button type="button" class="xs primary" onclick="addCurrentPackingSummaryRow()" title="Lưu dòng này">+</button></td>
+    </tr>`;
+  }
+  packSummaryRows.forEach((row, idx) => {
+    const hasTons = row.contTons !== null && row.contTons !== undefined && row.contTons !== '';
+    html += `<tr>
+      <td style="text-align:left;">${escHtml(row.label || row.sizeMm)}</td>
+      <td class="num" style="text-align:center; font-weight:600;">${escHtml(row.sizeMm)}</td>
+      <td class="num" style="text-align:right;">${row.pcsPerPallet !== null && row.pcsPerPallet !== '' ? fmtInt(row.pcsPerPallet) : '—'}</td>
+      <td class="num" style="text-align:right;">${row.cratesPerCont !== null && row.cratesPerCont !== '' ? fmtInt(row.cratesPerCont) : '—'}</td>
+      <td class="num" style="text-align:right; font-weight:600;">${row.pcsPerCont !== null && row.pcsPerCont !== '' ? fmtInt(row.pcsPerCont) : '—'}</td>
+      <td class="num" style="text-align:right; font-weight:600;">${row.m2PerCont !== null && row.m2PerCont !== '' ? fmtDec(row.m2PerCont, Number.isInteger(Number(row.m2PerCont)) ? 0 : 2) : '—'}</td>
+      <td class="num" style="text-align:right; font-weight:600; color:#0f766e;">${hasTons ? fmtDec(Number(row.contTons), 2) : '—'}</td>
+      <td style="text-align:center;"><button type="button" class="xs danger-ghost" onclick="removePackingSummaryRow(${idx})" title="Xóa dòng">×</button></td>
+    </tr>`;
+  });
+  if (!live && !packSummaryRows.length) {
+    html = `<tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:14px;">Chưa có dữ liệu đóng kiện</td></tr>`;
+  }
+  tbody.innerHTML = html;
+}
+
+function addCurrentPackingSummaryRow() {
+  const live = getLivePackingSummaryRow();
+  if (!live) return;
+  packSummaryRows.push({
+    label: live.label.replace(/^Đang tính\s*/, '').trim() || live.sizeMm,
+    sizeMm: live.sizeMm,
+    pcsPerPallet: live.pcsPerPallet,
+    cratesPerCont: live.cratesPerCont,
+    pcsPerCont: live.pcsPerCont,
+    m2PerCont: live.m2PerCont,
+    contTons: live.contTons
+  });
+  savePackSummaryRows();
+  renderPackingSummaryTable();
+  showToast(`Đã lưu quy cách ${live.sizeMm} vào bảng tổng hợp`);
+}
+
+function loadPackingSummaryFromPort() {
+  const p = getActivePort();
+  if (!p) { showToast('Không tìm thấy cảng đang mở'); return; }
+  const items = getPortItems(p).filter(it => getEffectiveItem(p, it).enabled);
+  if (!items.length) { showToast('Cảng hiện tại chưa có mã hàng nào'); return; }
+  let added = 0;
+  items.forEach(it => {
+    const c = calculateItem(p, it);
+    const spec = parseQuoteSizeAndWeight(p, c, p.containerType || "1 x 20'DC", '', false);
+    const sizeMm = spec.sizeMm ? spec.sizeMm.replace(/\s*×\s*/g, 'x') : '—';
+    const cratesPerCont = spec.cratesNum !== null ? spec.cratesNum : '';
+    const pcsPerCont = spec.areaInfo.pcs !== null ? spec.areaInfo.pcs : '';
+    const m2PerCont = spec.areaInfo.m2 !== null ? spec.areaInfo.m2 : '';
+    const pcsPerPallet = spec.pcsPalletNum !== null ? spec.pcsPalletNum : '';
+    const contTons = spec.contTonsNum !== null ? spec.contTonsNum : '';
+    if (cratesPerCont !== '' || pcsPerCont !== '' || m2PerCont !== '') {
+      packSummaryRows.push({
+        label: c.eff.name,
+        sizeMm,
+        pcsPerPallet,
+        cratesPerCont,
+        pcsPerCont,
+        m2PerCont,
+        contTons
+      });
+      added++;
+    }
+  });
+  savePackSummaryRows();
+  renderPackingSummaryTable();
+  showToast(`Đã nạp ${added} mã từ cảng ${p.name}`);
+}
+
+function removePackingSummaryRow(idx) {
+  packSummaryRows.splice(idx, 1);
+  savePackSummaryRows();
+  renderPackingSummaryTable();
+}
+
+function clearPackingSummaryRows() {
+  packSummaryRows = [];
+  savePackSummaryRows();
+  renderPackingSummaryTable();
+  showToast('Đã xóa danh sách quy cách đóng kiện');
+}
+
+function exportPackingSummaryExcel() {
+  const rowsToExport = packSummaryRows.length ? packSummaryRows : (getLivePackingSummaryRow() ? [getLivePackingSummaryRow()] : []);
+  if (!rowsToExport.length) {
+    showToast('Chưa có dữ liệu để xuất Excel');
+    return;
+  }
+  const pb = makeSheetBuilder([6, 26, 18, 14, 14, 14, 14, 16]);
+  pb.setCell(1, 1, { v: 'BẢNG QUY CÁCH ĐÓNG KIỆN & CONTAINER', s: ST.BANNER });
+  pb.addMerge('A1:H1');
+  pb.setCell(2, 1, { v: 'Suy ra từ cách tính thùng / pallet & sức chứa container', s: ST.SUBTITLE });
+  pb.addMerge('A2:H2');
+
+  const headers = ['STT', 'Mã / Quy cách', 'Size (mm)', 'Viên/Pallet', 'Crate/Cont', 'Viên/Cont', 'm²/Cont', 'Nặng/Cont (Tấn)'];
+  headers.forEach((h, i) => {
+    pb.setCell(4, i + 1, { v: h, s: i === 1 ? ST.NAVY_HDR_LEFT : ST.NAVY_HDR });
+  });
+  pb.setFreeze(4, 'A5');
+
+  rowsToExport.forEach((row, idx) => {
+    const r = 5 + idx;
+    pb.setCell(r, 1, { v: idx + 1, s: ST.TBL_CENTER });
+    pb.setCell(r, 2, { v: row.label || row.sizeMm, s: ST.TBL_TEXT });
+    pb.setCell(r, 3, { v: row.sizeMm || '—', s: ST.TBL_CENTER });
+    const hasPallet = typeof row.pcsPerPallet === 'number' && row.pcsPerPallet > 0;
+    const hasCrate = typeof row.cratesPerCont === 'number' && row.cratesPerCont > 0;
+    pb.setCell(r, 4, { v: hasPallet ? row.pcsPerPallet : '—', s: hasPallet ? ST.TBL_INPUT_VND : ST.TBL_CENTER });
+    pb.setCell(r, 5, { v: hasCrate ? row.cratesPerCont : '—', s: hasCrate ? ST.TBL_INPUT_VND : ST.TBL_CENTER });
+    if (hasPallet && hasCrate) {
+      pb.setCell(r, 6, { f: `D${r}*E${r}`, v: row.pcsPerPallet * row.cratesPerCont, s: ST.TBL_INPUT_VND });
+    } else {
+      const hasPcs = typeof row.pcsPerCont === 'number' && row.pcsPerCont > 0;
+      pb.setCell(r, 6, { v: hasPcs ? row.pcsPerCont : '—', s: hasPcs ? ST.TBL_INPUT_VND : ST.TBL_CENTER });
+    }
+    const hasM2 = typeof row.m2PerCont === 'number' && row.m2PerCont > 0;
+    pb.setCell(r, 7, { v: hasM2 ? row.m2PerCont : '—', s: hasM2 ? ST.TBL_INPUT_QTY : ST.TBL_CENTER });
+    const hasTons = typeof row.contTons === 'number' && row.contTons > 0;
+    pb.setCell(r, 8, { v: hasTons ? row.contTons : '—', s: hasTons ? ST.TBL_INPUT_QTY : ST.TBL_CENTER });
+  });
+
+  const bytes = buildWorkbookBytes([{ name: 'DONG_KIEN', builder: pb }]);
+  const d = new Date().toISOString().slice(0, 10);
+  downloadBlob(new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `Quy_Cach_Dong_Kien_${d}.xlsx`);
+  showToast('Đã xuất file Excel quy cách đóng kiện (.xlsx)');
 }
 
 // Direct-manipulation 3D drag with velocity handoff, momentum coasting & pitch rubber-banding
@@ -7166,6 +7991,73 @@ function generateInternalWorkbook(port, mode, lang = 'vi') {
     wb.setCell(rProf, 11, { v: isEn ? 'Actual Net Profit' : 'Tổng lãi thực', s: ST.BOLD_RIGHT });
     wb.setCell(rProf, 12, { f: `L${rSell}-L${rCost}`, v: c.totalProfit, s: ST.VND_BOLD });
 
+    // Packing summary block at bottom of detail sheet
+    const rPackHdr = rProf + 2;
+    const rPackVal = rProf + 3;
+    const dHeaders = isEn
+      ? ['No.', 'Product / Item', 'Size (mm)', 'Pcs/Pallet', 'Crate/Cont', 'Pcs/Cont', 'm²/Cont', 'kg/cont']
+      : ['STT', 'Mã hàng', 'Size (mm)', 'Viên/Pallet', 'Crate/Cont', 'Viên/Cont', 'm²/Cont', 'kg/cont'];
+    dHeaders.forEach((h, i) => {
+      wb.setCell(rPackHdr, i + 1, { v: h, s: i === 1 ? ST.NAVY_HDR_LEFT : ST.NAVY_HDR });
+    });
+    const dSpec = parseQuoteSizeAndWeight(port, c, port.containerType || "1 x 20'DC", '', isEn);
+    const dSize = dSpec.sizeMm ? dSpec.sizeMm.replace(/\s*×\s*/g, 'x') : '—';
+    const dCrates = dSpec.cratesNum !== null ? dSpec.cratesNum : (e.crates || 0);
+    const dPcs = dSpec.areaInfo.pcs !== null ? dSpec.areaInfo.pcs : '';
+    const dM2 = dSpec.areaInfo.m2 !== null ? dSpec.areaInfo.m2 : '';
+    const dPcsPlt = dSpec.pcsPalletNum !== null ? dSpec.pcsPalletNum : '';
+    const dKg = dSpec.kgContNum !== null ? dSpec.kgContNum : '';
+    const dUnit = normalizeUnit(e.unit);
+
+    const dOv = getQuoteItemSpecOverride(port?.id, e.id);
+    const dAreaOne = dSpec.areaOnePieceM2 || 0;
+
+    wb.setCell(rPackVal, 1, { v: 1, s: ST.TBL_CENTER });
+    wb.setCell(rPackVal, 2, { v: e.name, s: ST.TBL_TEXT });
+    wb.setCell(rPackVal, 3, { v: dSize, s: ST.TBL_CENTER });
+    if (dUnit !== 'PCS' && dOv.pcsPallet !== undefined && dPcsPlt > 0 && dCrates > 0) {
+      wb.setCell(rPackVal, 4, { v: dPcsPlt, s: ST.TBL_INPUT_VND });
+    } else if (dPcs !== '' && dCrates > 0) {
+      wb.setCell(rPackVal, 4, { f: `IF(E${rPackVal}>0,ROUND(F${rPackVal}/E${rPackVal},0),"")`, v: dPcsPlt, s: ST.TBL_INPUT_VND });
+    } else {
+      wb.setCell(rPackVal, 4, { v: dPcsPlt !== '' ? dPcsPlt : '—', s: dPcsPlt !== '' ? ST.TBL_INPUT_VND : ST.TBL_CENTER });
+    }
+    if (isOpt && e.crates > 0) {
+      wb.setCell(rPackVal, 5, { f: `${sumRef}!E${rItem}`, v: dCrates, s: ST.TBL_INPUT_VND });
+    } else {
+      wb.setCell(rPackVal, 5, { v: dCrates || '—', s: dCrates ? ST.TBL_INPUT_VND : ST.TBL_CENTER });
+    }
+    if (dUnit === 'PCS') {
+      wb.setCell(rPackVal, 6, { f: `C${rCost}`, v: e.qty, s: ST.TBL_INPUT_VND });
+    } else if (dOv.pcsPallet !== undefined && dPcsPlt > 0 && dCrates > 0) {
+      wb.setCell(rPackVal, 6, { f: `D${rPackVal}*E${rPackVal}`, v: Math.round(dPcsPlt * dCrates), s: ST.TBL_INPUT_VND });
+    } else {
+      wb.setCell(rPackVal, 6, { v: dPcs !== '' ? dPcs : '—', s: dPcs !== '' ? ST.TBL_INPUT_VND : ST.TBL_CENTER });
+    }
+    const dUpName = String(e.name || '').toUpperCase();
+    const dIsIrregular = dUpName.includes('STEPSTONE') || dUpName.includes('CRAZY') || dUpName.includes('IRREGULAR') || /\bSV[35Q]\b/.test(dUpName);
+    if (dUnit === 'm2') {
+      wb.setCell(rPackVal, 7, { f: `C${rCost}`, v: e.qty, s: ST.TBL_INPUT_QTY });
+    } else if (dOv.m2Cont !== undefined && dM2 !== '') {
+      wb.setCell(rPackVal, 7, { v: dM2, s: ST.TBL_INPUT_QTY });
+    } else if (dUnit === 'PCS' && !dIsIrregular && dAreaOne > 0 && (dPcs !== '' || e.qty > 0)) {
+      wb.setCell(rPackVal, 7, { f: `ROUND(F${rPackVal}*${Number(dAreaOne.toFixed(6))},2)`, v: dM2 !== '' ? dM2 : 0, s: ST.TBL_INPUT_QTY });
+    } else {
+      wb.setCell(rPackVal, 7, { v: dM2 !== '' ? dM2 : '—', s: dM2 !== '' ? ST.TBL_INPUT_QTY : ST.TBL_CENTER });
+    }
+    const dWtUnit = dSpec.wtPerUnitNum;
+    if (dOv.kgCont !== undefined && dKg !== '') {
+      wb.setCell(rPackVal, 8, { v: dKg, s: ST.TBL_INPUT_VND });
+    } else if (isPackUnit(dUnit) && dWtUnit > 0 && dCrates > 0) {
+      wb.setCell(rPackVal, 8, { f: `ROUND(E${rPackVal}*${dWtUnit},0)`, v: dKg !== '' ? dKg : 0, s: ST.TBL_INPUT_VND });
+    } else if (dUnit === 'PCS' && dWtUnit > 0 && (dPcs !== '' || e.qty > 0)) {
+      wb.setCell(rPackVal, 8, { f: `ROUND(F${rPackVal}*${dWtUnit},0)`, v: dKg !== '' ? dKg : 0, s: ST.TBL_INPUT_VND });
+    } else if (!isPackUnit(dUnit) && dUnit !== 'PCS' && dWtUnit > 0 && (dM2 !== '' || dUnit === 'm2' || (dAreaOne > 0 && dPcs !== ''))) {
+      wb.setCell(rPackVal, 8, { f: `ROUND(G${rPackVal}*${dWtUnit},0)`, v: dKg !== '' ? dKg : 0, s: ST.TBL_INPUT_VND });
+    } else {
+      wb.setCell(rPackVal, 8, { v: dKg !== '' ? dKg : '—', s: dKg !== '' ? ST.TBL_INPUT_VND : ST.TBL_CENTER });
+    }
+
     sheets.push({ name: entry.sheetName, builder: wb });
   });
 
@@ -7183,6 +8075,7 @@ function generateCustomerQuoteBytes(port, opts = {}) {
   const showCompany = opts.showCompany !== false;
   const showSize = opts.showSize !== false;
   const showCrates = opts.showCrates !== false;
+  const showPcsPallet = !!opts.showPcsPallet;
   const showM2Cont = opts.showM2Cont !== false;
   const showPcsCont = !!opts.showPcsCont;
   const showWeight = opts.showWeight !== false;
@@ -7217,6 +8110,7 @@ function generateCustomerQuoteBytes(port, opts = {}) {
   ];
   if (showSize) cols.push({ key: 'size', label: isEn ? 'Size (mm)' : 'Kích thước (mm)', width: 17 });
   if (showCrates) cols.push({ key: 'crates', label: isEn ? 'Crates / Cont' : 'Số kiện / cont', width: 13 });
+  if (showPcsPallet) cols.push({ key: 'pcsPallet', label: isEn ? 'Pcs / Pallet' : 'Viên / Pallet', width: 13 });
   if (showPcsCont) cols.push({ key: 'pcsCont', label: isEn ? 'Pcs / Cont' : 'Viên / cont', width: 13 });
   if (showM2Cont) cols.push({ key: 'm2Cont', label: isEn ? 'M2 / Cont' : 'M2 / cont', width: 13 });
   cols.push({ key: 'unit', label: isEn ? 'Unit' : 'ĐVT', width: 9 });
@@ -7340,6 +8234,7 @@ function generateCustomerQuoteBytes(port, opts = {}) {
       else if (col.key === 'product') qb.setCell(r, ci, { v: spec.prodName, s: alt ? ST.Q_PROD_L_ALT : ST.Q_PROD_L });
       else if (col.key === 'size') qb.setCell(r, ci, { v: spec.sizeMm || '—', s: alt ? ST.Q_CELL_C_ALT : ST.Q_CELL_C });
       else if (col.key === 'crates') qb.setCell(r, ci, { v: spec.cratesNum !== null ? spec.cratesNum : (spec.cratesText || '—'), s: alt ? ST.Q_CELL_C_ALT : ST.Q_CELL_C });
+      else if (col.key === 'pcsPallet') qb.setCell(r, ci, { v: spec.pcsPalletNum !== null ? spec.pcsPalletNum : (spec.pcsPalletText || '—'), s: alt ? ST.Q_CELL_R_ALT : ST.Q_CELL_R });
       else if (col.key === 'pcsCont') qb.setCell(r, ci, { v: (!spec.areaInfo.pcsApprox && spec.areaInfo.pcs !== null) ? spec.areaInfo.pcs : (spec.areaInfo.pcsText || '—'), s: alt ? ST.Q_CELL_R_ALT : ST.Q_CELL_R });
       else if (col.key === 'm2Cont') qb.setCell(r, ci, { v: (!spec.areaInfo.m2Approx && spec.areaInfo.m2 !== null) ? spec.areaInfo.m2 : (spec.areaInfo.m2Text || '—'), s: alt ? ST.Q_CELL_R_ALT : ST.Q_CELL_R });
       else if (col.key === 'unit') qb.setCell(r, ci, { v: spec.unitText, s: alt ? ST.Q_CELL_C_ALT : ST.Q_CELL_C });

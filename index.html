@@ -3666,66 +3666,6 @@ function renderInspector() {
       • Tỷ giá bán: <strong>${fmtInt(p.sellRate)}</strong> · Tỷ giá mua: <strong>${fmtInt(p.buyRate)}</strong><br>
       • Gợi ý bán: <strong style="color:var(--primary-light)">$${fmtDec(c.suggested,2)}/${escHtml(e.unit)}</strong> → dự kiến tổng lãi <strong>${fmtInt(c.estProfitAtSuggest)} đ</strong>
     </div>
-
-    ${(() => {
-      const spec = parseQuoteSizeAndWeight(p, c, p.containerType || "1 x 20'DC", '', false);
-      const ov = getQuoteItemSpecOverride(p.id, e.id);
-      const uNorm = normalizeUnit(e.unit);
-      const upName = String(e.name || '').toUpperCase();
-      const isIrreg = upName.includes('STEPSTONE') || upName.includes('CRAZY') || upName.includes('IRREGULAR') || /\bSV[35Q]\b/.test(upName);
-      const wtLabel = isPackUnit(uNorm) ? 'kg/kiện' : (uNorm === 'PCS' ? 'kg/viên' : 'kg/m²');
-      const wtShow = ov.wtPerUnit !== undefined ? ov.wtPerUnit : (spec.wtPerUnitNum !== null ? String(spec.wtPerUnitNum) : '');
-      const sizeShow = ov.sizeMm !== undefined ? ov.sizeMm : (spec.sizeMm ? spec.sizeMm.replace(/\s*×\s*/g, 'x') : '');
-      const pcsPltShow = ov.pcsPallet !== undefined ? ov.pcsPallet : (spec.pcsPalletNum !== null ? String(spec.pcsPalletNum) : '');
-      const cratesShow = spec.cratesNum !== null ? String(spec.cratesNum) : '';
-      const pcsContShow = ov.pcsCont !== undefined ? ov.pcsCont : (spec.areaInfo.pcs !== null ? String(spec.areaInfo.pcs) : '');
-      const m2ContShow = ov.m2Cont !== undefined ? ov.m2Cont : (spec.areaInfo.m2 !== null ? String(spec.areaInfo.m2) : '');
-      const kgContShow = ov.kgCont !== undefined ? ov.kgCont : (spec.kgContNum !== null ? String(spec.kgContNum) : '');
-      const hasPackOv = ['sizeMm','pcsPallet','pcsCont','m2Cont','wtPerUnit','kgCont'].some(k => ov[k] !== undefined);
-      const sid = escAttr(e.id);
-      return `
-        <div style="margin-top:10px; padding-top:10px; border-top:1px dashed var(--border);">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:8px; flex-wrap:wrap;">
-            <strong style="font-size:12px; color:var(--navy);">Quy cách đóng kiện</strong>
-            <div style="display:flex; gap:5px; align-items:center; flex-wrap:wrap;">
-              <button type="button" class="xs primary" onclick="pullPackingToSelectedItem()" title="Lấy kết quả đang tính bên tab Tính Thùng điền vào mã này">Lấy từ Tính Thùng</button>
-              <button type="button" class="xs" onclick="switchTab('panelPacking')" title="Mở tab Tính Thùng với mã này">Mở Tính Thùng</button>
-              ${hasPackOv ? `<button type="button" class="xs danger-ghost" onclick="resetInspectorPackSpec('${sid}')" title="Xóa số tự điền, quay về tự tính">Mặc định</button>` : ''}
-            </div>
-          </div>
-          <div style="display:grid; grid-template-columns:repeat(3, minmax(0, 1fr)); gap:6px;">
-            <div class="field">
-              <label style="font-size:11px;">Size (mm)</label>
-              <input type="text" value="${escAttr(sizeShow)}" placeholder="VD: 100x200x50" style="width:100%; text-align:center; font-size:12px; padding:4px 6px;" onchange="onInspectorPackSpecChange('${sid}','sizeMm',this.value)">
-            </div>
-            <div class="field">
-              <label style="font-size:11px;">Viên / Pallet</label>
-              <input type="text" value="${escAttr(pcsPltShow)}" placeholder="—" class="num" style="width:100%; text-align:right; font-size:12px; padding:4px 6px;" onchange="onInspectorPackSpecChange('${sid}','pcsPallet',this.value)">
-            </div>
-            <div class="field">
-              <label style="font-size:11px;">Crate / Cont</label>
-              <input type="text" value="${escAttr(cratesShow)}" placeholder="—" class="num" style="width:100%; text-align:right; font-size:12px; padding:4px 6px;" onchange="onInspectorCratesChange('${sid}',this.value)">
-            </div>
-            <div class="field">
-              <label style="font-size:11px;">Viên / Cont</label>
-              <input type="text" value="${escAttr(pcsContShow)}" placeholder="—" class="num" style="width:100%; text-align:right; font-size:12px; padding:4px 6px;" onchange="onInspectorPackSpecChange('${sid}','pcsCont',this.value)">
-            </div>
-            <div class="field">
-              <label style="font-size:11px;">m² / Cont</label>
-              <input type="text" value="${escAttr(m2ContShow)}" placeholder="${(isPackUnit(uNorm) || isIrreg) ? 'Kiện/SV' : '—'}" class="num" style="width:100%; text-align:right; font-size:12px; padding:4px 6px;" onchange="onInspectorPackSpecChange('${sid}','m2Cont',this.value)">
-            </div>
-            <div class="field">
-              <label style="font-size:11px;">${wtLabel}</label>
-              <input type="text" value="${escAttr(wtShow)}" placeholder="—" class="num" style="width:100%; text-align:right; font-size:12px; padding:4px 6px;" onchange="onInspectorPackSpecChange('${sid}','wtPerUnit',this.value)" title="Đơn trọng theo ĐVT (${wtLabel})">
-            </div>
-            <div class="field" style="grid-column:span 3; display:flex; flex-direction:row; align-items:center; justify-content:space-between; background:var(--surface-alt); border:1px solid var(--border); border-radius:6px; padding:4px 8px;">
-              <label style="font-size:11.5px; font-weight:600; color:var(--text-secondary); margin:0;">Tổng cân nặng 1 Cont (kg/cont):</label>
-              <input type="text" value="${escAttr(kgContShow)}" placeholder="—" class="num" style="width:110px; text-align:right; font-size:12.5px; font-weight:700; padding:3px 6px;" onchange="onInspectorPackSpecChange('${sid}','kgCont',this.value)">
-            </div>
-          </div>
-        </div>
-      `;
-    })()}
   `;
 }
 

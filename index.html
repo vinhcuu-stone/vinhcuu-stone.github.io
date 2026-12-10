@@ -8466,6 +8466,7 @@ let cloudRetryTimer = null;
 let cloudRetryAttempt = 0;
 let cloudReconnectTimer = null;
 let cloudReconnectAttempt = 0;
+let cloudServerSnapshotTimer = null;
 let cloudKnownPorts = new Map();
 let cloudPendingPortDeletes = new Set();
 let cloudKnownCatalogSignature = null;
@@ -8499,6 +8500,27 @@ function setCloudErrorDetails(message) {
   if (!box) return;
   box.textContent = message || '';
   box.style.display = message ? 'block' : 'none';
+}
+function waitForCloudOperation(promise, operation, timeoutMs = 20000) {
+  let timer;
+  const timeout = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const error = new Error(`${operation} quá 20 giây chưa phản hồi. Kiểm tra mạng, Firestore hoặc quyền truy cập Firebase.`);
+      error.code = 'deadline-exceeded';
+      reject(error);
+    }, timeoutMs);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
+}
+function cloudErrorMessage(error) {
+  const code = String(error?.code || '');
+  const message = String(error?.message || error || 'Lỗi không xác định');
+  if (code.includes('resource-exhausted') || /quota exceeded|resource_exhausted/i.test(message)) {
+    return `Firebase đã hết hạn mức Firestore (429 RESOURCE_EXHAUSTED). ${message} Dữ liệu trên máy vẫn được giữ. Hệ thống sẽ chờ 5 phút trước khi thử lại.`;
+  }
+  if (code.includes('permission-denied')) return `Firebase từ chối quyền Firestore (permission-denied). ${message}`;
+  if (code.includes('deadline-exceeded')) return `Firebase không phản hồi kịp thời (deadline-exceeded). ${message}`;
+  return `${code ? code + ' — ' : ''}${message}`;
 }
 function cloudPortSignature(port) {
   const value = { ...port };
@@ -8620,10 +8642,11 @@ async function deletePortFromCloud(portId) {
     cloudKnownPorts.delete(portId);
     return true;
   } catch (e) {
-    setCloudErrorDetails(`Không xóa được cảng khỏi Cloud: ${e?.code || ''} ${e?.message || e}. Hệ thống sẽ tự thử lại.`);
+    setCloudErrorDetails(`Không xóa được cảng khỏi Cloud: ${cloudErrorMessage(e)} Dữ liệu trên máy vẫn được giữ.`);
     setCloudBadge('error', 'Cloud: Lỗi xóa cảng');
     clearTimeout(cloudRetryTimer);
-    cloudRetryTimer = setTimeout(() => { pushAllToCloud(false); }, 3000);
+    const delay = String(e?.code || '').includes('resource-exhausted') ? 300000 : 30000;
+    cloudRetryTimer = setTimeout(() => { pushAllToCloud(false); }, delay);
     throw e;
   }
 }
@@ -8640,6 +8663,17 @@ async function pushAllToCloud(notify) {
     cloudPushRequested = true;
     cloudPushNotifyRequested = cloudPushNotifyRequested || notify;
     setCloudBadge('syncing', 'Cloud: Đang tải trạng thái mới nhất...');
+    if (!cloudServerSnapshotTimer) {
+      cloudServerSnapshotTimer = setTimeout(() => {
+        cloudServerSnapshotTimer = null;
+        if (!cloudHasInitialServerSnapshot && isCloudSyncEnabled()) {
+          const detail = 'Firebase chưa trả trạng thái Cloud sau 20 giây. Các thay đổi vẫn lưu trên máy; hãy kiểm tra kết nối mạng hoặc quyền Firestore.';
+          setCloudErrorDetails(detail);
+          setCloudBadge('error', 'Cloud: Hết thời gian chờ');
+          scheduleCloudReconnect();
+        }
+      }, 20000);
+    }
     return;
   }
   cloudPushRequested = true;
@@ -8702,7 +8736,7 @@ async function pushAllToCloud(notify) {
           if (row.kind === 'delete') batch.delete(row.ref);
           else batch.set(row.ref, row.data);
         });
-        await batch.commit();
+        await waitForCloudOperation(batch.commit(), `Ghi lô ${Math.floor(start / 450) + 1}`);
         part.forEach(row => {
           if (row.kind === 'catalog') { cloudKnownCatalogSignature = catalogSignature; cloudHasLoadedCatalog = true; }
           else if (row.kind === 'specs') { cloudKnownSpecsSignature = specsSignature; cloudHasLoadedSpecs = true; }
@@ -8739,12 +8773,13 @@ async function pushAllToCloud(notify) {
   } catch (e) {
     cloudIsBootstrapping = false;
     lastPushSucceeded = false;
-    const detail = `Không đẩy được dữ liệu lên Cloud. Lỗi: ${e?.code || 'unknown'} — ${e?.message || e}. Dữ liệu trên máy vẫn được giữ; hệ thống sẽ tự thử lại.`;
+    const detail = `Không đẩy được dữ liệu lên Cloud. ${cloudErrorMessage(e)} Dữ liệu trên máy vẫn được giữ.`;
     setCloudErrorDetails(detail);
     setCloudBadge('error', 'Cloud: Lỗi đẩy dữ liệu');
     if (notify || cloudRetryAttempt === 0) showToast(detail);
     cloudRetryAttempt++;
-    const delay = Math.min(60000, 2000 * Math.pow(2, Math.min(cloudRetryAttempt - 1, 5)));
+    const quotaError = String(e?.code || '').includes('resource-exhausted') || /quota exceeded|resource_exhausted/i.test(String(e?.message || e));
+    const delay = quotaError ? 300000 : Math.min(60000, 2000 * Math.pow(2, Math.min(cloudRetryAttempt - 1, 5)));
     clearTimeout(cloudRetryTimer);
     cloudRetryTimer = setTimeout(() => { pushAllToCloud(false); }, delay);
   } finally {
@@ -8767,9 +8802,9 @@ async function pullAllFromCloud(notify) {
   try {
     setCloudBadge('syncing', 'Cloud: Đang tải...');
     const [catSnap, portsSnap, specsSnap] = await Promise.all([
-      cloudDb.collection('vinhcuu_meta').doc('catalog').get(),
-      cloudDb.collection('vinhcuu_ports').get(),
-      cloudDb.collection('vinhcuu_meta').doc('quoteSpecs').get()
+      waitForCloudOperation(cloudDb.collection('vinhcuu_meta').doc('catalog').get(), 'Đọc danh mục'),
+      waitForCloudOperation(cloudDb.collection('vinhcuu_ports').get(), 'Đọc danh sách cảng'),
+      waitForCloudOperation(cloudDb.collection('vinhcuu_meta').doc('quoteSpecs').get(), 'Đọc thông số báo giá')
     ]);
     if (catSnap.exists && Array.isArray(catSnap.data()?.items)) {
       state.items = catSnap.data().items;
@@ -8796,7 +8831,7 @@ async function pullAllFromCloud(notify) {
     setCloudBadge('live', 'Cloud: Realtime');
     if (notify) showToast(`Đã tải ${state.ports.length} cảng từ Cloud`);
   } catch (e) {
-    setCloudErrorDetails(`Không tải được dữ liệu Cloud: ${e?.code || ''} ${e?.message || e}`);
+    setCloudErrorDetails(`Không tải được dữ liệu Cloud: ${cloudErrorMessage(e)}`);
     setCloudBadge('error', 'Cloud: Lỗi tải');
     if (notify) showToast('Lỗi tải Cloud: ' + (e?.message || e));
     scheduleCloudReconnect();
@@ -8853,7 +8888,7 @@ function initFirebaseCloudSync() {
       saveState(true);
       safeRenderFromCloud();
     }, err => {
-      setCloudErrorDetails(`Lỗi đọc danh mục: ${err?.code || ''} ${err?.message || err}`);
+      setCloudErrorDetails(`Lỗi đọc danh mục: ${cloudErrorMessage(err)}`);
       setCloudBadge('error', 'Cloud: Lỗi đọc danh mục');
       scheduleCloudReconnect();
     });
@@ -8876,7 +8911,7 @@ function initFirebaseCloudSync() {
       if (hasLocalOnly) scheduleCloudSync();
       safeRenderFromCloud();
     }, err => {
-      setCloudErrorDetails(`Lỗi đọc thông số báo giá: ${err?.code || ''} ${err?.message || err}`);
+      setCloudErrorDetails(`Lỗi đọc thông số báo giá: ${cloudErrorMessage(err)}`);
       setCloudBadge('error', 'Cloud: Lỗi đọc báo giá');
       scheduleCloudReconnect();
     });
@@ -8886,6 +8921,7 @@ function initFirebaseCloudSync() {
       if (snap.metadata.fromCache) return;
       cloudHasInitialServerSnapshot = true;
       cloudInitialChecked = true;
+      if (cloudServerSnapshotTimer) { clearTimeout(cloudServerSnapshotTimer); cloudServerSnapshotTimer = null; }
       if (snap.empty) {
         rememberCloudPorts([]);
         pushAllToCloud(false);
@@ -8933,7 +8969,9 @@ function initFirebaseCloudSync() {
       setCloudBadge(cloudLocalDirty ? 'syncing' : 'live', cloudLocalDirty ? 'Cloud: Có thay đổi chờ lưu...' : 'Cloud: Realtime');
       if (cloudPushRequested || cloudLocalDirty) pushAllToCloud(false);
     }, err => {
-      setCloudErrorDetails(`Lỗi đọc danh sách cảng: ${err?.code || ''} ${err?.message || err}`);
+      if (cloudServerSnapshotTimer) { clearTimeout(cloudServerSnapshotTimer); cloudServerSnapshotTimer = null; }
+      cloudHasInitialServerSnapshot = false;
+      setCloudErrorDetails(`Lỗi đọc danh sách cảng: ${cloudErrorMessage(err)}`);
       setCloudBadge('error', 'Cloud: Lỗi đọc dữ liệu');
       scheduleCloudReconnect();
     });

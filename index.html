@@ -2353,6 +2353,9 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
       <div style="font-size:12.5px; font-weight:700; margin-bottom:4px;">Trạng thái kết nối: <span id="cloudModalStatus" style="color:var(--primary-light);">Đang kiểm tra...</span></div>
       <div style="font-size:11.5px; color:var(--text-muted);">Project: <code>vinhcuu-export-pricing</code> · Vùng: <code>asia-southeast1 (Singapore)</code></div>
       <div style="font-size:11.5px; color:var(--text-muted); margin-top:3px;">Mỗi cảng được lưu thành 1 tài liệu riêng, nên nhiều người sửa khác cảng cùng lúc không bị ghi đè của nhau.</div>
+      <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Nhiều máy mở cùng lúc và kết nối lại thường xuyên làm tăng lượt đọc; mỗi lần lưu thay đổi làm tăng lượt ghi. Khi chạm hạn mức Firestore, kiểm tra mức dùng trong Firebase Console và giảm số máy/tab mở bảng giá.</div>
+      <div id="cloudLocalSafety" style="font-size:11.5px; margin-top:8px; padding:8px; border-radius:8px; background:#fff7ed; color:#9a3412;">Dữ liệu vẫn được lưu trên trình duyệt này. Nếu Cloud lỗi, hãy tải file sao lưu JSON để giữ thêm một bản an toàn.</div>
+      <div id="cloudLastSuccess" style="font-size:11px; color:var(--text-muted); margin-top:6px;"></div>
       <div id="cloudModalError" role="status" style="display:none;margin-top:8px;padding:8px;border-radius:8px;background:#fef2f2;color:#991b1b;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;"></div>
     </div>
     <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:600; cursor:pointer; margin-bottom:12px;">
@@ -2362,6 +2365,8 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
     <div style="display:flex; gap:8px; flex-wrap:wrap;">
       <button type="button" class="sm primary" onclick="pushAllToCloud(true)">Đẩy toàn bộ dữ liệu máy này lên Cloud</button>
       <button type="button" class="sm" onclick="pullAllFromCloud(true)">Tải lại dữ liệu từ Cloud</button>
+      <button type="button" class="sm" onclick="retryCloudSyncNow()">Thử đồng bộ lại</button>
+      <button type="button" class="sm" onclick="exportJsonBackup()">Tải bản sao lưu về máy</button>
     </div>
     <div style="margin-top:10px; font-size:11px; color:var(--text-muted);">
       Mẹo: Nếu máy bạn đang có sẵn cảng mới vừa làm offline trước khi nối Cloud, bấm <strong>Đẩy toàn bộ dữ liệu máy này lên Cloud</strong> 1 lần để cả team cùng thấy.
@@ -2864,6 +2869,7 @@ function getActivePort() {
 
 function getEffectiveItem(port, item) {
   const ov = port.overrides?.[item.id] || {};
+  const name = ov.name !== undefined ? ov.name : item.name;
   const unit = normalizeUnit(ov.unit !== undefined ? ov.unit : item.unit);
   const qty = ov.qty !== undefined ? ov.qty : item.qty;
   let crates = ov.crates !== undefined ? ov.crates : item.crates;
@@ -2872,8 +2878,8 @@ function getEffectiveItem(port, item) {
   const targetProfit = ov.targetProfit !== undefined ? ov.targetProfit : item.targetProfit;
   const enabled = ov.enabled !== undefined ? ov.enabled : true;
   const sellPrice = ov.sellPrice !== undefined ? ov.sellPrice : null;
-  const hasOverride = ov.qty !== undefined || ov.crates !== undefined || ov.basePrice !== undefined || ov.unit !== undefined;
-  return { ...item, unit, qty, crates, basePrice, targetProfit, enabled, sellPrice, hasOverride, ov };
+  const hasOverride = ov.name !== undefined || ov.qty !== undefined || ov.crates !== undefined || ov.basePrice !== undefined || ov.unit !== undefined;
+  return { ...item, name, unit, qty, crates, basePrice, targetProfit, enabled, sellPrice, hasOverride, ov };
 }
 
 function computeFeeVnd(fee, port, effItem) {
@@ -3346,7 +3352,7 @@ function getFilteredItems() {
 
   return getPortItems(p).filter(item => {
     const calc = calculateItem(p, item);
-    if (q && !item.name.toLowerCase().includes(q)) return false;
+    if (q && !String(calc.eff.name || '').toLowerCase().includes(q)) return false;
     if (uf !== 'all' && calc.eff.unit !== uf) return false;
     if (sf === 'enabled' && !calc.eff.enabled) return false;
     if (sf === 'alert') {
@@ -4104,9 +4110,11 @@ function selectItem(itemId) {
 function renameSelectedItem(newName) {
   const name = String(newName || '').trim();
   if (!name) return;
+  const p = getActivePort();
   const item = state.items.find(i => i.id === selectedItemId);
-  if (!item) return;
-  item.name = name;
+  if (!p || !item) return;
+  p.overrides = p.overrides || {};
+  p.overrides[selectedItemId] = { ...(p.overrides[selectedItemId] || {}), name };
   saveState();
   renderItemsTable();
   renderInspector();
@@ -4116,7 +4124,7 @@ function resetSelectedOverride() {
   const p = getActivePort();
   const ov = p.overrides[selectedItemId];
   if (ov) {
-    delete ov.qty; delete ov.crates; delete ov.basePrice; delete ov.targetProfit; delete ov.unit;
+    delete ov.name; delete ov.qty; delete ov.crates; delete ov.basePrice; delete ov.targetProfit; delete ov.unit;
   }
   saveState();
   renderItemsTable();
@@ -4530,6 +4538,12 @@ function cloneCurrentPort() {
   np.id = 'port_' + Date.now();
   np.name = name.trim();
   np.code = name.trim().toUpperCase();
+  const specs = loadQuoteItemSpecs();
+  Object.keys(specs).forEach(key => {
+    const prefix = cur.id + '::';
+    if (key.startsWith(prefix)) specs[np.id + key.slice(cur.id.length)] = clone(specs[key]);
+  });
+  saveQuoteItemSpecs(specs);
   state.ports.push(np);
   activePortId = np.id;
   saveState();
@@ -6014,7 +6028,7 @@ function populatePackItemDropdown() {
   const sel = document.getElementById('pkLoadItem');
   if (!sel) return;
   const p = getActivePort();
-  const pItems = getPortItems(p);
+  const pItems = getPortItems(p).map(item => getEffectiveItem(p, item));
   const cur = sel.value;
   sel.innerHTML = '<option value="">-- Chọn mã từ bảng giá (' + escHtml(p.name) + ') --</option>' +
     pItems.map(it => `<option value="${it.id}">${escHtml(it.name)} (${escHtml(normalizeUnit(it.unit))})</option>`).join('');
@@ -6689,7 +6703,7 @@ function pushPackingToSelectedItem() {
       ? `D${Math.round(r.sL * 10)}x${Math.round(r.sT * 10)}`
       : `${Math.round(r.sL * 10)}x${Math.round(r.sW * 10)}x${Math.round(r.sT * 10)}`;
     const uNorm = normalizeUnit(pv.unit);
-    const upItem = String(item.name || '').toUpperCase();
+    const upItem = String(getEffectiveItem(p, item).name || '').toUpperCase();
     const isIrreg = upItem.includes('STEPSTONE') || upItem.includes('CRAZY') || upItem.includes('IRREGULAR') || /\bSV[35Q]\b/.test(upItem);
     const wtPerUnitVal = isPackUnit(uNorm)
       ? Math.round(r.netWtCrateKg || 0)
@@ -8476,6 +8490,55 @@ let cloudHasLoadedCatalog = false;
 let cloudHasLoadedSpecs = false;
 let cloudIsBootstrapping = false;
 let cloudHasInitialServerSnapshot = false;
+const CLOUD_LAST_SUCCESS_KEY = 'export_stone_cloud_last_success_v1';
+const CLOUD_QUOTA_PAUSE_KEY = 'export_stone_cloud_quota_pause_until_v1';
+const CLOUD_QUOTA_BACKOFF_MS = 30 * 60 * 1000;
+
+function cloudQuotaPauseUntil() {
+  try { return Number(localStorage.getItem(CLOUD_QUOTA_PAUSE_KEY) || 0); } catch (e) { return 0; }
+}
+function isCloudQuotaError(error) {
+  return String(error?.code || '').includes('resource-exhausted') || /quota exceeded|resource_exhausted/i.test(String(error?.message || error || ''));
+}
+function enterCloudQuotaPause(error, context) {
+  const until = Date.now() + CLOUD_QUOTA_BACKOFF_MS;
+  try { localStorage.setItem(CLOUD_QUOTA_PAUSE_KEY, String(until)); } catch (e) {}
+  clearTimeout(cloudSyncTimer); cloudSyncTimer = null;
+  clearTimeout(cloudSpecsTimer); cloudSpecsTimer = null;
+  clearTimeout(cloudRetryTimer); cloudRetryTimer = null;
+  clearTimeout(cloudReconnectTimer); cloudReconnectTimer = null;
+  stopCloudListeners();
+  cloudHasInitialServerSnapshot = false;
+  const detail = `Firebase báo hết hạn mức hoặc tài nguyên Firestore (RESOURCE_EXHAUSTED). ${context || ''} Các thay đổi mới vẫn lưu trên máy này và đang chờ Cloud. Tạm dừng tự kết nối trong 30 phút để tránh gọi dồn; hãy tải bản sao lưu JSON. Có thể bấm “Thử đồng bộ lại” sau khi hạn mức hồi.`;
+  setCloudErrorDetails(detail);
+  setCloudBadge('error', 'Cloud: Tạm dừng do hết quota');
+  scheduleCloudReconnect();
+}
+function handleCloudListenerError(error, context, badge) {
+  if (isCloudQuotaError(error)) {
+    enterCloudQuotaPause(error, context);
+    return;
+  }
+  setCloudErrorDetails(`${context} ${cloudErrorMessage(error)}`);
+  setCloudBadge('error', badge);
+  scheduleCloudReconnect();
+}
+function retryCloudSyncNow() {
+  try { localStorage.removeItem(CLOUD_QUOTA_PAUSE_KEY); } catch (e) {}
+  clearTimeout(cloudReconnectTimer); cloudReconnectTimer = null;
+  cloudReconnectAttempt = 0;
+  cloudHasInitialServerSnapshot = false;
+  if (cloudLocalDirty) cloudPushRequested = true;
+  initFirebaseCloudSync();
+  showToast('Đang thử kết nối Cloud lại; dữ liệu trên máy vẫn được giữ.');
+}
+function refreshCloudSafetyStatus() {
+  const el = document.getElementById('cloudLastSuccess');
+  if (!el) return;
+  let stamp = 0;
+  try { stamp = Number(localStorage.getItem(CLOUD_LAST_SUCCESS_KEY) || 0); } catch (e) {}
+  el.textContent = stamp ? `Lần đồng bộ thành công gần nhất: ${new Date(stamp).toLocaleString('vi-VN')}` : 'Chưa ghi nhận lần đồng bộ thành công trên trình duyệt này.';
+}
 
 function isCloudSyncEnabled() {
   try {
@@ -8493,6 +8556,13 @@ function setCloudBadge(mode, text) {
   if (mod) {
     mod.textContent = text;
     mod.style.color = color;
+  }
+  const safety = document.getElementById('cloudLocalSafety');
+  if (safety && mode === 'error') {
+    safety.textContent = 'Cloud đang lỗi hoặc tạm dừng. Mọi thay đổi mới vẫn lưu trên trình duyệt này; hãy tải bản sao lưu JSON trước khi đổi máy hoặc xóa dữ liệu trình duyệt.';
+    safety.style.display = 'block';
+  } else if (safety && mode === 'live') {
+    safety.textContent = 'Cloud đã kết nối. Dữ liệu cũng được lưu trên trình duyệt này; tải bản JSON định kỳ để có thêm bản sao lưu.';
   }
 }
 function setCloudErrorDetails(message) {
@@ -8516,7 +8586,7 @@ function cloudErrorMessage(error) {
   const code = String(error?.code || '');
   const message = String(error?.message || error || 'Lỗi không xác định');
   if (code.includes('resource-exhausted') || /quota exceeded|resource_exhausted/i.test(message)) {
-    return `Firebase đã hết hạn mức Firestore (429 RESOURCE_EXHAUSTED). ${message} Dữ liệu trên máy vẫn được giữ. Hệ thống sẽ chờ 5 phút trước khi thử lại.`;
+    return `Firebase báo hết hạn mức hoặc tài nguyên Firestore (429 RESOURCE_EXHAUSTED). ${message} Dữ liệu trên máy vẫn được giữ; tự kết nối sẽ tạm dừng 30 phút trước khi thử lại.`;
   }
   if (code.includes('permission-denied')) return `Firebase từ chối quyền Firestore (permission-denied). ${message}`;
   if (code.includes('deadline-exceeded')) return `Firebase không phản hồi kịp thời (deadline-exceeded). ${message}`;
@@ -8558,6 +8628,7 @@ function rememberCloudSpecs(data) {
 function openCloudSyncModal() {
   const chk = document.getElementById('cloudSyncEnabledChk');
   if (chk) chk.checked = isCloudSyncEnabled();
+  refreshCloudSafetyStatus();
   openModal('cloudSyncModal');
 }
 function toggleCloudSyncEnabled(on) {
@@ -8584,7 +8655,8 @@ function stopCloudListeners() {
 }
 function scheduleCloudReconnect() {
   if (!isCloudSyncEnabled() || cloudReconnectTimer) return;
-  const delay = Math.min(60000, 3000 * Math.pow(2, Math.min(cloudReconnectAttempt, 4)));
+  const pauseRemaining = cloudQuotaPauseUntil() - Date.now();
+  const delay = pauseRemaining > 0 ? pauseRemaining : Math.min(30 * 60 * 1000, 30000 * Math.pow(2, Math.min(cloudReconnectAttempt, 6)));
   cloudReconnectAttempt++;
   cloudReconnectTimer = setTimeout(() => {
     cloudReconnectTimer = null;
@@ -8610,6 +8682,10 @@ function scheduleCloudSync() {
   cloudLocalRevision++;
   cloudLocalDirty = true;
   if (!isCloudSyncEnabled()) return;
+  if (cloudQuotaPauseUntil() > Date.now()) {
+    setCloudBadge('error', 'Cloud: Đang chờ quota hồi (đã lưu trên máy)');
+    return;
+  }
   if (!cloudDb) {
     setCloudBadge('syncing', 'Cloud: Thay đổi đang chờ mạng');
     scheduleCloudReconnect();
@@ -8617,19 +8693,20 @@ function scheduleCloudSync() {
   }
   setCloudBadge('syncing', 'Cloud: Đang lưu...');
   clearTimeout(cloudSyncTimer);
-  cloudSyncTimer = setTimeout(() => { pushAllToCloud(false); }, 450);
+  cloudSyncTimer = setTimeout(() => { pushAllToCloud(false); }, 1500);
 }
 function scheduleCloudSpecsSync() {
   cloudLocalRevision++;
   cloudLocalDirty = true;
   if (!isCloudSyncEnabled()) return;
+  if (cloudQuotaPauseUntil() > Date.now()) return;
   if (!cloudDb) {
     setCloudBadge('syncing', 'Cloud: Thay đổi đang chờ mạng');
     scheduleCloudReconnect();
     return;
   }
   clearTimeout(cloudSpecsTimer);
-  cloudSpecsTimer = setTimeout(() => { pushAllToCloud(false); }, 450);
+  cloudSpecsTimer = setTimeout(() => { pushAllToCloud(false); }, 1500);
 }
 async function deletePortFromCloud(portId) {
   if (!portId) return false;
@@ -8645,13 +8722,18 @@ async function deletePortFromCloud(portId) {
     setCloudErrorDetails(`Không xóa được cảng khỏi Cloud: ${cloudErrorMessage(e)} Dữ liệu trên máy vẫn được giữ.`);
     setCloudBadge('error', 'Cloud: Lỗi xóa cảng');
     clearTimeout(cloudRetryTimer);
-    const delay = String(e?.code || '').includes('resource-exhausted') ? 300000 : 30000;
+    if (isCloudQuotaError(e)) { enterCloudQuotaPause(e, 'Không xóa được cảng khỏi Cloud.'); throw e; }
+    const delay = 30000;
     cloudRetryTimer = setTimeout(() => { pushAllToCloud(false); }, delay);
     throw e;
   }
 }
 async function pushAllToCloud(notify) {
   if (!isCloudSyncEnabled() && !notify) return;
+  if (cloudQuotaPauseUntil() > Date.now()) {
+    setCloudBadge('error', 'Cloud: Đang chờ quota hồi (đã lưu trên máy)');
+    return;
+  }
   if (!cloudDb) {
     const detail = 'Chưa kết nối được Firebase. Kiểm tra mạng và trạng thái đăng nhập/quyền truy cập Cloud.';
     setCloudErrorDetails(detail);
@@ -8768,6 +8850,9 @@ async function pushAllToCloud(notify) {
       }
       setCloudErrorDetails('');
       setCloudBadge('live', 'Cloud: Đã đồng bộ');
+      try { localStorage.removeItem(CLOUD_QUOTA_PAUSE_KEY); } catch (e) {}
+      try { localStorage.setItem(CLOUD_LAST_SUCCESS_KEY, String(Date.now())); } catch (e) {}
+      refreshCloudSafetyStatus();
       if (notifyThisRun) showToast(`Đã lưu ${snapshot.ports.length} cảng, ${snapshot.items.length} mã lên Cloud`);
     }
   } catch (e) {
@@ -8778,8 +8863,9 @@ async function pushAllToCloud(notify) {
     setCloudBadge('error', 'Cloud: Lỗi đẩy dữ liệu');
     if (notify || cloudRetryAttempt === 0) showToast(detail);
     cloudRetryAttempt++;
-    const quotaError = String(e?.code || '').includes('resource-exhausted') || /quota exceeded|resource_exhausted/i.test(String(e?.message || e));
-    const delay = quotaError ? 300000 : Math.min(60000, 2000 * Math.pow(2, Math.min(cloudRetryAttempt - 1, 5)));
+    const quotaError = isCloudQuotaError(e);
+    if (quotaError) { enterCloudQuotaPause(e, 'Lần ghi dữ liệu Cloud không thành công.'); return; }
+    const delay = Math.min(30 * 60 * 1000, 30000 * Math.pow(2, Math.min(cloudRetryAttempt - 1, 6)));
     clearTimeout(cloudRetryTimer);
     cloudRetryTimer = setTimeout(() => { pushAllToCloud(false); }, delay);
   } finally {
@@ -8788,7 +8874,7 @@ async function pushAllToCloud(notify) {
       cloudRemoteRefreshPending = false;
       pullAllFromCloud(false);
     }
-    if (cloudPushRequested && !cloudRetryTimer) pushAllToCloud(false);
+    if (cloudPushRequested && !cloudRetryTimer && cloudQuotaPauseUntil() <= Date.now()) pushAllToCloud(false);
   }
 }
 async function pullAllFromCloud(notify) {
@@ -8831,6 +8917,7 @@ async function pullAllFromCloud(notify) {
     setCloudBadge('live', 'Cloud: Realtime');
     if (notify) showToast(`Đã tải ${state.ports.length} cảng từ Cloud`);
   } catch (e) {
+    if (isCloudQuotaError(e)) { enterCloudQuotaPause(e, 'Không tải được dữ liệu Cloud.'); return; }
     setCloudErrorDetails(`Không tải được dữ liệu Cloud: ${cloudErrorMessage(e)}`);
     setCloudBadge('error', 'Cloud: Lỗi tải');
     if (notify) showToast('Lỗi tải Cloud: ' + (e?.message || e));
@@ -8842,6 +8929,13 @@ function initFirebaseCloudSync() {
     clearTimeout(cloudReconnectTimer);
     cloudReconnectTimer = null;
     setCloudBadge('off', 'Cloud: Tắt (Local)');
+    return;
+  }
+  if (cloudQuotaPauseUntil() > Date.now()) {
+    const mins = Math.max(1, Math.ceil((cloudQuotaPauseUntil() - Date.now()) / 60000));
+    setCloudErrorDetails(`Firebase đã báo RESOURCE_EXHAUSTED. Dữ liệu vẫn lưu trên máy; tự kết nối sẽ thử lại sau khoảng ${mins} phút. Có thể tải sao lưu JSON hoặc bấm “Thử đồng bộ lại” sau khi hạn mức hồi.`);
+    setCloudBadge('error', 'Cloud: Đang chờ quota hồi');
+    scheduleCloudReconnect();
     return;
   }
   if (typeof firebase === 'undefined' || !firebase.firestore) {
@@ -8857,7 +8951,6 @@ function initFirebaseCloudSync() {
     cloudDb = firebase.firestore();
     clearTimeout(cloudReconnectTimer);
     cloudReconnectTimer = null;
-    cloudReconnectAttempt = 0;
     stopCloudListeners();
     setCloudBadge('syncing', 'Cloud: Đang nối...');
 
@@ -8888,9 +8981,7 @@ function initFirebaseCloudSync() {
       saveState(true);
       safeRenderFromCloud();
     }, err => {
-      setCloudErrorDetails(`Lỗi đọc danh mục: ${cloudErrorMessage(err)}`);
-      setCloudBadge('error', 'Cloud: Lỗi đọc danh mục');
-      scheduleCloudReconnect();
+      handleCloudListenerError(err, 'Lỗi đọc danh mục:', 'Cloud: Lỗi đọc danh mục');
     });
 
     cloudUnsubSpecs = cloudDb.collection('vinhcuu_meta').doc('quoteSpecs').onSnapshot(doc => {
@@ -8911,15 +9002,15 @@ function initFirebaseCloudSync() {
       if (hasLocalOnly) scheduleCloudSync();
       safeRenderFromCloud();
     }, err => {
-      setCloudErrorDetails(`Lỗi đọc thông số báo giá: ${cloudErrorMessage(err)}`);
-      setCloudBadge('error', 'Cloud: Lỗi đọc báo giá');
-      scheduleCloudReconnect();
+      handleCloudListenerError(err, 'Lỗi đọc thông số báo giá:', 'Cloud: Lỗi đọc báo giá');
     });
 
     cloudUnsubPorts = cloudDb.collection('vinhcuu_ports').onSnapshot(snap => {
       if (snap.metadata.hasPendingWrites) return;
       if (snap.metadata.fromCache) return;
       cloudHasInitialServerSnapshot = true;
+      cloudReconnectAttempt = 0;
+      try { localStorage.removeItem(CLOUD_QUOTA_PAUSE_KEY); } catch (e) {}
       cloudInitialChecked = true;
       if (cloudServerSnapshotTimer) { clearTimeout(cloudServerSnapshotTimer); cloudServerSnapshotTimer = null; }
       if (snap.empty) {
@@ -8971,11 +9062,10 @@ function initFirebaseCloudSync() {
     }, err => {
       if (cloudServerSnapshotTimer) { clearTimeout(cloudServerSnapshotTimer); cloudServerSnapshotTimer = null; }
       cloudHasInitialServerSnapshot = false;
-      setCloudErrorDetails(`Lỗi đọc danh sách cảng: ${cloudErrorMessage(err)}`);
-      setCloudBadge('error', 'Cloud: Lỗi đọc dữ liệu');
-      scheduleCloudReconnect();
+      handleCloudListenerError(err, 'Lỗi đọc danh sách cảng:', 'Cloud: Lỗi đọc dữ liệu');
     });
   } catch (e) {
+    if (isCloudQuotaError(e)) { enterCloudQuotaPause(e, 'Không khởi tạo được kết nối Firestore.'); return; }
     setCloudErrorDetails(`Không khởi tạo được Firebase: ${e?.code || ''} ${e?.message || e}`);
     setCloudBadge('error', 'Cloud: Lỗi khởi tạo');
     scheduleCloudReconnect();

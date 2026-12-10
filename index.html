@@ -2332,19 +2332,19 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
   <div class="dialog-body">
     <section id="cloudErrorHero" role="alert" aria-live="assertive" style="display:none; margin-bottom:16px; padding:18px 20px; border:2px solid #dc2626; border-radius:14px; background:#fff1f2; color:#7f1d1d; box-shadow:0 8px 26px rgba(127,29,29,.12);">
       <div style="font-size:22px; line-height:1.25; font-weight:800; margin-bottom:8px;">⚠️ Cloud đang lỗi — dữ liệu mới chưa lên máy chủ</div>
-      <div style="font-size:15px; line-height:1.6; margin-bottom:10px;">Ứng dụng vẫn lưu thay đổi trên trình duyệt/máy này. Hãy tải file JSON ngay để có bản dự phòng trước khi đóng trình duyệt hoặc đổi máy.</div>
+      <div style="font-size:15px; line-height:1.6; margin-bottom:10px;">Ứng dụng vẫn lưu thay đổi trên trình duyệt/máy này. Hãy xuất riêng từng cảng mới thành file JSON để dễ khôi phục mà không phải gộp lại toàn bộ danh sách cảng cũ.</div>
       <div id="cloudModalError" style="margin:10px 0; padding:11px 13px; border-radius:9px; background:#fee2e2; color:#7f1d1d; font-size:14px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere;"></div>
       <div style="font-size:15px; font-weight:750; margin:14px 0 5px;">Cách giữ và đưa dữ liệu cảng lên lại</div>
       <ol style="margin:4px 0 14px; padding-left:24px; font-size:14px; line-height:1.65;">
-        <li><strong>Lưu bản dự phòng:</strong> bấm “Tải JSON về máy” bên dưới. Giữ file <code>Du_Lieu_Gia_Cang_....json</code> ở nơi dễ tìm; file gồm dữ liệu bảng giá và các cảng trên máy lúc tải.</li>
+        <li><strong>Sao lưu từng cảng mới:</strong> chọn một cảng mới trên máy đang có dữ liệu rồi bấm “Xuất cảng JSON”. Lặp lại cho từng cảng mới; mỗi cảng sẽ có một file riêng trong thư mục Tải xuống.</li>
         <li><strong>Đợi quota Firestore hồi:</strong> xem trạng thái Cloud ở đầu cửa sổ. Nếu còn báo lỗi, chưa nên tải lại từ Cloud vì thao tác đó có thể thay dữ liệu đang mở trên máy.</li>
-        <li><strong>Gộp các cảng mới:</strong> sau khi quota hồi, bấm “Chọn file backup để Gộp JSON”, chọn file vừa tải và đợi thông báo “Đã gộp”. Cách gộp giữ dữ liệu Cloud hiện có và thêm cảng còn thiếu.</li>
-        <li><strong>Xác nhận đã lên Cloud:</strong> chờ trạng thái “Cloud: Đã đồng bộ” hoặc “Cloud: Realtime”. Nếu file đã được gộp nhưng Cloud vẫn lỗi, giữ nguyên dữ liệu và bấm “Thử đồng bộ lại” sau đó.</li>
+        <li><strong>Gộp đúng các cảng còn thiếu:</strong> sau khi quota hồi, ở máy có dữ liệu Cloud bấm “Chọn file cảng để Gộp JSON” và chọn các file của cảng mới. Gộp chỉ thêm cảng vào dữ liệu hiện có, không thay toàn bộ danh sách. Chỉ chọn cảng chưa có trên Cloud để tránh tạo cảng trùng.</li>
+        <li><strong>Xác nhận đã lên Cloud:</strong> đợi thông báo số cảng đã gộp, rồi chờ trạng thái “Cloud: Đã đồng bộ” hoặc “Cloud: Realtime”. Nếu đây là cảng đã có trên Cloud nhưng chỉ sửa offline, hãy dùng “Thử đồng bộ lại” trên máy đã sửa; không gộp lại vì có thể tạo bản cảng trùng.</li>
       </ol>
-      <div style="font-size:13px; line-height:1.5; padding:10px 12px; border-radius:9px; background:#ffedd5; color:#7c2d12;">Nếu bạn đang ở cùng máy/trình duyệt có dữ liệu mới, dữ liệu đó vẫn còn cục bộ; file JSON là bản dự phòng để gộp/khôi phục khi cần. Không xóa dữ liệu trang web hoặc bộ nhớ trình duyệt cho tới khi xác nhận đã đồng bộ.</div>
+      <div style="font-size:13px; line-height:1.5; padding:10px 12px; border-radius:9px; background:#ffedd5; color:#7c2d12;">File xuất riêng chỉ chứa cảng đang chọn và thông tin hàng của cảng đó. Nếu bạn có nhiều cảng mới, hãy xuất từng cảng. Không xóa dữ liệu trang web hoặc bộ nhớ trình duyệt cho tới khi xác nhận đã đồng bộ.</div>
       <div style="display:flex; flex-wrap:wrap; gap:9px; margin-top:14px;">
-        <button type="button" class="primary" style="font-size:14px; padding:10px 15px;" onclick="exportJsonBackup()">Tải JSON về máy</button>
-        <button type="button" style="font-size:14px; padding:10px 15px;" onclick="document.getElementById('mergeJsonInput').click()">Chọn file backup để Gộp JSON</button>
+        <button type="button" class="primary" style="font-size:14px; padding:10px 15px;" onclick="exportSinglePortJson()">Xuất cảng JSON</button>
+        <button type="button" style="font-size:14px; padding:10px 15px;" onclick="document.getElementById('mergeJsonInput').click()">Chọn file cảng để Gộp JSON</button>
         <button type="button" style="font-size:14px; padding:10px 15px;" onclick="retryCloudSyncNow()">Thử đồng bộ lại</button>
       </div>
     </section>
@@ -2364,7 +2364,7 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
       <button type="button" class="sm primary" onclick="pushAllToCloud(true)">Đẩy toàn bộ dữ liệu máy này lên Cloud</button>
       <button type="button" class="sm" onclick="pullAllFromCloud(true)">Tải lại dữ liệu từ Cloud</button>
       <button type="button" class="sm" onclick="retryCloudSyncNow()">Thử đồng bộ lại</button>
-      <button type="button" class="sm" onclick="exportJsonBackup()">Tải bản sao lưu về máy</button>
+      <button type="button" class="sm" onclick="exportSinglePortJson()">Xuất 1 cảng (JSON)</button>
     </div>
     <div style="margin-top:10px; font-size:11px; color:var(--text-muted);">
       Mẹo: Nếu máy bạn đang có sẵn cảng mới vừa làm offline trước khi nối Cloud, bấm <strong>Đẩy toàn bộ dữ liệu máy này lên Cloud</strong> 1 lần để cả team cùng thấy.
@@ -8453,7 +8453,7 @@ function enterCloudQuotaPause(error, context) {
   clearTimeout(cloudReconnectTimer); cloudReconnectTimer = null;
   stopCloudListeners();
   cloudHasInitialServerSnapshot = false;
-  const detail = `Firebase báo hết hạn mức hoặc tài nguyên Firestore (RESOURCE_EXHAUSTED). ${context || ''} Các thay đổi mới vẫn lưu trên máy này và đang chờ Cloud. Tạm dừng tự kết nối trong 30 phút để tránh gọi dồn; hãy tải bản sao lưu JSON. Có thể bấm “Thử đồng bộ lại” sau khi hạn mức hồi.`;
+  const detail = `Firebase báo hết hạn mức hoặc tài nguyên Firestore (RESOURCE_EXHAUSTED). ${context || ''} Các thay đổi mới vẫn lưu trên máy này và đang chờ Cloud. Tạm dừng tự kết nối trong 30 phút để tránh gọi dồn; hãy xuất riêng từng cảng mới ra JSON. Có thể bấm “Thử đồng bộ lại” sau khi hạn mức hồi.`;
   setCloudErrorDetails(detail);
   setCloudBadge('error', 'Cloud: Tạm dừng do hết quota');
   scheduleCloudReconnect();
@@ -8503,7 +8503,7 @@ function setCloudBadge(mode, text) {
   }
   const safety = document.getElementById('cloudLocalSafety');
   if (safety && mode === 'error') {
-    safety.textContent = 'Cloud đang lỗi hoặc tạm dừng. Mọi thay đổi mới vẫn lưu trên trình duyệt này; hãy tải bản sao lưu JSON trước khi đổi máy hoặc xóa dữ liệu trình duyệt.';
+    safety.textContent = 'Cloud đang lỗi hoặc tạm dừng. Mọi thay đổi mới vẫn lưu trên trình duyệt này; hãy xuất riêng từng cảng mới ra JSON trước khi đổi máy hoặc xóa dữ liệu trình duyệt.';
     safety.style.display = 'block';
   } else if (safety && mode === 'live') {
     safety.textContent = 'Cloud đã kết nối. Dữ liệu cũng được lưu trên trình duyệt này; tải bản JSON định kỳ để có thêm bản sao lưu.';
@@ -8883,7 +8883,7 @@ function initFirebaseCloudSync() {
   }
   if (cloudQuotaPauseUntil() > Date.now()) {
     const mins = Math.max(1, Math.ceil((cloudQuotaPauseUntil() - Date.now()) / 60000));
-    setCloudErrorDetails(`Firebase đã báo RESOURCE_EXHAUSTED. Dữ liệu vẫn lưu trên máy; tự kết nối sẽ thử lại sau khoảng ${mins} phút. Có thể tải sao lưu JSON hoặc bấm “Thử đồng bộ lại” sau khi hạn mức hồi.`);
+    setCloudErrorDetails(`Firebase đã báo RESOURCE_EXHAUSTED. Dữ liệu vẫn lưu trên máy; tự kết nối sẽ thử lại sau khoảng ${mins} phút. Hãy xuất riêng từng cảng mới ra JSON, hoặc bấm “Thử đồng bộ lại” sau khi hạn mức hồi.`);
     setCloudBadge('error', 'Cloud: Đang chờ quota hồi');
     scheduleCloudReconnect();
     return;

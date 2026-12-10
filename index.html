@@ -1556,6 +1556,7 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
           <button type="button" class="sm" onclick="openNewPortModal()">+ Tạo cảng mới</button>
           <button type="button" class="sm" onclick="cloneCurrentPort()">Nhân bản cảng này</button>
           <button type="button" class="sm" id="btnDeletePort" onclick="deleteCurrentPort()" style="color:var(--red);">Xóa cảng</button>
+          <button type="button" class="sm" onclick="openPortTrash()">Thùng rác (<span id="portTrashCount">0</span>)</button>
         </div>
       </div>
     </div>
@@ -2608,6 +2609,10 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
 
 <div id="printQuoteContainer" aria-hidden="true"></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<dialog id="portTrashModal" class="app-dialog" closedby="any" aria-labelledby="portTrashTitle">
+  <div class="dialog-header"><div><h1 id="portTrashTitle" class="dialog-title">Thùng rác cảng</h1><p style="margin:4px 0 0;color:var(--text-muted);font-size:13px;"><span id="portTrashModalCount">0</span> cảng đã xóa</p></div><button type="button" class="sm" onclick="closeModal('portTrashModal')">Đóng</button></div>
+  <div id="portTrashList" style="max-height:60vh;overflow:auto;margin:12px 0;"></div>
+</dialog>
 
 <script>
 const DEFAULT_DATA = {"version": 1, "items": [{"id": "sv5", "name": "Stepstone 50T", "unit": "plt", "qty": 24, "crates": 24, "basePrice": 1400000, "targetProfit": 12000000}, {"id": "sv3", "name": "Stepstone 30T", "unit": "plt", "qty": 24, "crates": 24, "basePrice": 1650000, "targetProfit": 11000000}, {"id": "svq5", "name": "Stepstone tumbled 50T", "unit": "plt", "qty": 24, "crates": 24, "basePrice": 1900000, "targetProfit": 10000000}, {"id": "chẻquay", "name": "150*300*150 tumbled", "unit": "plt", "qty": 20, "crates": 20, "basePrice": 1650000, "targetProfit": 12000000}, {"id": "10x100x10viên", "name": "10x100x10", "unit": "PCS", "qty": 1200, "crates": 0, "basePrice": 65000, "targetProfit": 13000000}, {"id": "15x100x15viên", "name": "15x100x15", "unit": "PCS", "qty": 540, "crates": 0, "basePrice": 165000, "targetProfit": 12000000}, {"id": "10x20x3quay", "name": "10x20x3 tumbled", "unit": "m2", "qty": 380, "crates": 0, "basePrice": 205000, "targetProfit": 12000000}, {"id": "10x20x5quay", "name": "10x20x5 tumbled", "unit": "m2", "qty": 234, "crates": 0, "basePrice": 210000, "targetProfit": 12000000}, {"id": "20x30x5", "name": "20x30x5 tumbled hole", "unit": "m2", "qty": 234, "crates": 0, "basePrice": 250000, "targetProfit": 13000000}, {"id": "30x60x3", "name": "30x60x3", "unit": "m2", "qty": 388.8, "crates": 0, "basePrice": 230000, "targetProfit": 12000000}, {"id": "30x60x5", "name": "30x60x5", "unit": "m2", "qty": 233.28, "crates": 0, "basePrice": 300000, "targetProfit": 12000000}, {"id": "50x50x3", "name": "50x50x3", "unit": "m2", "qty": 380, "crates": 0, "basePrice": 230000, "targetProfit": 12000000}, {"id": "50x50x5", "name": "50x50x5", "unit": "m2", "qty": 230, "crates": 0, "basePrice": 310000, "targetProfit": 12000000}, {"id": "60x60x3", "name": "60x60x3", "unit": "m2", "qty": 388.8, "crates": 0, "basePrice": 240000, "targetProfit": 12000000}, {"id": "60x90x3", "name": "60x90x3", "unit": "m2", "qty": 388.8, "crates": 0, "basePrice": 240000, "targetProfit": 12000000}, {"id": "60x120x3", "name": "60x120x3", "unit": "m2", "qty": 388.8, "crates": 0, "basePrice": 255000, "targetProfit": 12000000}, {"id": "10x10x10", "name": "10x10x10", "unit": "m2", "qty": 120, "crates": 0, "basePrice": 450000, "targetProfit": 12000000}, {"id": "15x15x15", "name": "15x15x15", "unit": "m2", "qty": 81, "crates": 0, "basePrice": 600000, "targetProfit": 12000000}, {"id": "d400", "name": "D400", "unit": "PCS", "qty": 1800, "crates": 0, "basePrice": 70000, "targetProfit": 12000000}, {"id": "d450", "name": "D450", "unit": "PCS", "qty": 1440, "crates": 0, "basePrice": 75000, "targetProfit": 12000000}, {"id": "d500", "name": "D500", "unit": "PCS", "qty": 1800, "crates": 0, "basePrice": 80000, "targetProfit": 12000000}, {"id": "d400bmkl", "name": "D400 drain line", "unit": "PCS", "qty": 1800, "crates": 0, "basePrice": 90000, "targetProfit": 12000000}, {"id": "d400bmkldl", "name": "D400 BMKLDL", "unit": "PCS", "qty": 1800, "crates": 0, "basePrice": 100000, "targetProfit": 12000000}, {"id": "d500bmkl", "name": "D500 drain line", "unit": "PCS", "qty": 1800, "crates": 0, "basePrice": 100000, "targetProfit": 12000000}, {"id": "item_1795675944911", "name": "20x30x5 tumbled", "unit": "m2", "qty": 230, "crates": 20, "basePrice": 240000, "targetProfit": 14000000}, {"id": "au_d500t30", "name": "D500T30 (APC)", "unit": "PCS", "qty": 1764, "crates": 21, "basePrice": 75000, "targetProfit": 14000000}, {"id": "au_d450t30", "name": "D450T30 (APC)", "unit": "PCS", "qty": 2016, "crates": 24, "basePrice": 70000, "targetProfit": 14000000}, {"id": "au_d400t30", "name": "D400T30 (APC)", "unit": "PCS", "qty": 2352, "crates": 28, "basePrice": 65000, "targetProfit": 14000000}, {"id": "au_d500t50", "name": "D500T50 (APC)", "unit": "PCS", "qty": 800, "crates": 0, "basePrice": 80000, "targetProfit": 18000000}, {"id": "au_d400t50", "name": "D400T50 (APC)", "unit": "PCS", "qty": 1200, "crates": 0, "basePrice": 70000, "targetProfit": 18000000}, {"id": "au_800x400x30", "name": "800x400x30mm (Graham)", "unit": "m2", "qty": 337.92, "crates": 16, "basePrice": 260000, "targetProfit": 16000000}, {"id": "au_800x400x20", "name": "800x400x20mm (Graham)", "unit": "m2", "qty": 448, "crates": 28, "basePrice": 240000, "targetProfit": 16000000}, {"id": "au_600x300x12s", "name": "600x300x12mm (Slate)", "unit": "m2", "qty": 756, "crates": 21, "basePrice": 210000, "targetProfit": 16000000}, {"id": "au_600x300x20s", "name": "600x300x20mm (Slate)", "unit": "m2", "qty": 450, "crates": 25, "basePrice": 270000, "targetProfit": 16000000}, {"id": "au_800x400x20s", "name": "800x400x20mm (Slate)", "unit": "m2", "qty": 464, "crates": 29, "basePrice": 300000, "targetProfit": 16000000}, {"id": "au_500x500x20s", "name": "500x500x20mm (Slate)", "unit": "m2", "qty": 450, "crates": 15, "basePrice": 270000, "targetProfit": 16000000}, {"id": "au_300x600x30s", "name": "300x600x30mm quay (Slate)", "unit": "m2", "qty": 324, "crates": 16, "basePrice": 290000, "targetProfit": 16000000}, {"id": "usca_10205_c", "name": "10x20x5 quay (Đóng 10 crate)", "unit": "m2", "qty": 150, "crates": 10, "basePrice": 215000, "targetProfit": 16000000}, {"id": "usca_10205_nc", "name": "10x20x5 quay (169m2)", "unit": "m2", "qty": 169, "crates": 0, "basePrice": 215000, "targetProfit": 16000000}, {"id": "ustx_16243", "name": "160x240x30 quay", "unit": "crate", "qty": 25, "crates": 25, "basePrice": 2200000, "targetProfit": 17000000}, {"id": "ustx_1010010", "name": "10x100x10", "unit": "m2", "qty": 80, "crates": 0, "basePrice": 600000, "targetProfit": 15000000}, {"id": "ustx_101010", "name": "10x10x10 quay", "unit": "m2", "qty": 80, "crates": 0, "basePrice": 450000, "targetProfit": 15000000}, {"id": "ustx_10105", "name": "10x10x5 quay", "unit": "m2", "qty": 160, "crates": 0, "basePrice": 210000, "targetProfit": 15000000}, {"id": "ustx_10205t", "name": "10x20x5 tumbled", "unit": "m2", "qty": 160, "crates": 0, "basePrice": 210000, "targetProfit": 15000000}, {"id": "ustx_sv5_6040", "name": "600x400x50 (SV5)", "unit": "PCS", "qty": 720, "crates": 0, "basePrice": 55000, "targetProfit": 18000000}, {"id": "ustx_sv3", "name": "sv3 (200)", "unit": "plt", "qty": 16, "crates": 0, "basePrice": 1700000, "targetProfit": 20000000}, {"id": "ustx_svq", "name": "svq", "unit": "plt", "qty": 16, "crates": 0, "basePrice": 1950000, "targetProfit": 20000000}, {"id": "ustx_sv5", "name": "sv5", "unit": "plt", "qty": 16, "crates": 0, "basePrice": 1450000, "targetProfit": 20000000}, {"id": "ca_sv5", "name": "sv5 (Jody 21T)", "unit": "plt", "qty": 17, "crates": 17, "basePrice": 1500000, "targetProfit": 16000000}, {"id": "ca_sv3", "name": "sv3 (Jody 21T)", "unit": "plt", "qty": 17, "crates": 17, "basePrice": 1700000, "targetProfit": 16000000}, {"id": "ca_svq", "name": "svq (Jody 21T)", "unit": "plt", "qty": 17, "crates": 17, "basePrice": 2000000, "targetProfit": 16000000}, {"id": "ca_40x50x3", "name": "40x50x3 đá đen", "unit": "PCS", "qty": 1354, "crates": 0, "basePrice": 73000, "targetProfit": 16000000}, {"id": "ca_50x60x3", "name": "50x60x3 đá đen", "unit": "PCS", "qty": 1135, "crates": 0, "basePrice": 81500, "targetProfit": 16000000}, {"id": "ca_60x70x3", "name": "60x70x3 đá đen", "unit": "PCS", "qty": 976, "crates": 0, "basePrice": 92000, "targetProfit": 16000000}, {"id": "ca_bazan20t", "name": "Bazan (River 20T)", "unit": "plt", "qty": 20, "crates": 20, "basePrice": 1900000, "targetProfit": 12000000}, {"id": "ca_soiden", "name": "Sỏi đen quay (20T)", "unit": "plt", "qty": 20, "crates": 20, "basePrice": 1775000, "targetProfit": 12576000}, {"id": "ca_soitrang", "name": "Sỏi trắng quay (27T)", "unit": "plt", "qty": 27, "crates": 27, "basePrice": 1775000, "targetProfit": 12000000}, {"id": "sg_6060_20h", "name": "600x600x20mm hone", "unit": "m2", "qty": 356.4, "crates": 11, "basePrice": 320000, "targetProfit": 16000000}, {"id": "sg_3030_20h", "name": "300x300x20mm hone", "unit": "m2", "qty": 364.5, "crates": 15, "basePrice": 280000, "targetProfit": 16000000}, {"id": "sg_6060_20k", "name": "600x600x20mm khò", "unit": "m2", "qty": 356.4, "crates": 11, "basePrice": 421200, "targetProfit": 16000000}, {"id": "sg_3030_20k", "name": "300x300x20mm khò", "unit": "m2", "qty": 364.5, "crates": 15, "basePrice": 421200, "targetProfit": 16000000}, {"id": "th_sv5", "name": "sv5 (21 plt)", "unit": "plt", "qty": 21, "crates": 21, "basePrice": 1450000, "targetProfit": 16000000}, {"id": "th_sv3", "name": "sv3 (21 plt)", "unit": "plt", "qty": 21, "crates": 21, "basePrice": 1650000, "targetProfit": 16000000}, {"id": "th_svq5", "name": "svq5 (21 plt)", "unit": "plt", "qty": 21, "crates": 21, "basePrice": 1900000, "targetProfit": 16000000}, {"id": "th_chequay", "name": "chẻ quay (18 plt)", "unit": "plt", "qty": 18, "crates": 18, "basePrice": 1650000, "targetProfit": 16000000}, {"id": "th_30x60x3", "name": "30x60x3", "unit": "m2", "qty": 345.6, "crates": 0, "basePrice": 230000, "targetProfit": 17000000}, {"id": "th_60x90x3", "name": "60x90x3", "unit": "m2", "qty": 345.6, "crates": 0, "basePrice": 245000, "targetProfit": 17000000}, {"id": "th_30x60x5", "name": "30x60x5", "unit": "m2", "qty": 208, "crates": 0, "basePrice": 300000, "targetProfit": 17000000}, {"id": "th_10x20x5", "name": "10x20x5 quay", "unit": "m2", "qty": 208, "crates": 0, "basePrice": 210000, "targetProfit": 17000000}, {"id": "th_60x60x3", "name": "60x60x3", "unit": "m2", "qty": 345.6, "crates": 0, "basePrice": 240000, "targetProfit": 17000000}, {"id": "th_50x50x3", "name": "50x50x3", "unit": "m2", "qty": 340, "crates": 0, "basePrice": 230000, "targetProfit": 17000000}, {"id": "th_50x50x5", "name": "50x50x5", "unit": "m2", "qty": 200, "crates": 0, "basePrice": 310000, "targetProfit": 17000000}, {"id": "th_10x10x10", "name": "10x10x10", "unit": "m2", "qty": 108, "crates": 0, "basePrice": 500000, "targetProfit": 17000000}, {"id": "tr_sv5", "name": "sv5 (24 plt)", "unit": "plt", "qty": 24, "crates": 0, "basePrice": 1450000, "targetProfit": 17000000}, {"id": "tr_sv3h200", "name": "Sv3 hone 200 (29 crate)", "unit": "crate", "qty": 29, "crates": 29, "basePrice": 3000000, "targetProfit": 17000000}, {"id": "tr_svq5", "name": "svq5 (24 plt)", "unit": "plt", "qty": 24, "crates": 0, "basePrice": 1950000, "targetProfit": 17000000}, {"id": "tr_chequay", "name": "chẻ quay kiến (18 crate)", "unit": "crate", "qty": 18, "crates": 18, "basePrice": 1650000, "targetProfit": 17000000}, {"id": "tr_10x10x3", "name": "10x10x3 quay", "unit": "m2", "qty": 340, "crates": 20, "basePrice": 210000, "targetProfit": 17000000}, {"id": "tr_10x10x5", "name": "10x10x5 quay", "unit": "m2", "qty": 210, "crates": 14, "basePrice": 215000, "targetProfit": 17000000}, {"id": "tr_50x50x3", "name": "50x50x3", "unit": "m2", "qty": 380, "crates": 0, "basePrice": 230000, "targetProfit": 17000000}, {"id": "tr_10x20x3", "name": "10x20x3", "unit": "m2", "qty": 388.8, "crates": 0, "basePrice": 235000, "targetProfit": 17000000}, {"id": "tr_60x60x3", "name": "60x60x3", "unit": "m2", "qty": 388.8, "crates": 0, "basePrice": 235000, "targetProfit": 17000000}, {"id": "tr_50x50x5", "name": "50x50x5", "unit": "m2", "qty": 230, "crates": 0, "basePrice": 310000, "targetProfit": 17000000}, {"id": "tr_30x60x5", "name": "30x60x5", "unit": "m2", "qty": 233.28, "crates": 0, "basePrice": 310000, "targetProfit": 17000000}, {"id": "tr_20x10x5", "name": "20x10x5 quay", "unit": "m2", "qty": 210, "crates": 14, "basePrice": 210000, "targetProfit": 17000000}, {"id": "tr_20x30x5", "name": "20x30x5 quay", "unit": "m2", "qty": 234, "crates": 0, "basePrice": 250000, "targetProfit": 17000000}, {"id": "tr_150x150x150", "name": "150x150x150", "unit": "m2", "qty": 81, "crates": 0, "basePrice": 600000, "targetProfit": 17000000}, {"id": "tr_30x60x3h", "name": "30x60x3 hone", "unit": "m2", "qty": 340.2, "crates": 20, "basePrice": 280000, "targetProfit": 17000000}, {"id": "tr_10x10x10", "name": "10x10x10 quay", "unit": "m2", "qty": 100, "crates": 17, "basePrice": 500000, "targetProfit": 17000000}, {"id": "tr_30x60x6", "name": "30x60x6", "unit": "PCS", "qty": 960, "crates": 0, "basePrice": 54000, "targetProfit": 17000000}], "ports": [{"id": "busan", "name": "Busan / Kwangyang", "code": "BUSAN / KWANGYANG PORT", "incoterm": "CNF", "containerType": "1 x 20'DC", "buyRate": 26300, "sellRate": 25000, "invoicePct": 18, "roundMode": "auto", "note": "Giá dự toán cảng Busan / Kwangyang (T11/2026)", "fees": [{"id": "hq", "name": "DV hải quan", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1250000, "vatPct": 0}, {"id": "truck", "name": "Trucking", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 4300000, "vatPct": 8}, {"id": "nangha", "name": "Nâng hạ kiểm", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1800000, "vatPct": 0}, {"id": "co", "name": "C/O", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 560000, "vatPct": 0}, {"id": "freight", "name": "Cước tàu", "enabled": true, "calcType": "fixed_cont", "currency": "USD", "amount": 60, "vatPct": 0}, {"id": "csht", "name": "Phí CSHT", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 0, "vatPct": 0}], "overrides": {"sv5": {"enabled": true, "sellPrice": 108, "targetProfit": 12000000}, "sv3": {"enabled": true, "sellPrice": 118, "targetProfit": 12000000}, "svq5": {"enabled": true, "sellPrice": 128, "targetProfit": 11000000}, "chẻquay": {"enabled": true, "sellPrice": 129, "targetProfit": 13000000}, "10x100x10viên": {"enabled": true, "sellPrice": 3.98, "targetProfit": 14000000}, "15x100x15viên": {"enabled": true, "sellPrice": 9.83, "targetProfit": 15000000}, "10x20x3quay": {"enabled": true, "sellPrice": 12.45, "targetProfit": 14000000}, "10x20x5quay": {"enabled": true, "sellPrice": 14.45, "targetProfit": 14000000}, "20x30x5": {"enabled": true, "sellPrice": 16.5, "targetProfit": 14000000}, "30x60x3": {"enabled": true, "sellPrice": 13.7, "targetProfit": 14000000}, "30x60x5": {"enabled": true, "sellPrice": 18.92, "targetProfit": 14000000}, "50x50x3": {"enabled": true, "sellPrice": 13.6, "targetProfit": 14000000}, "50x50x5": {"enabled": true, "sellPrice": 19.2, "targetProfit": 13000000}, "60x60x3": {"enabled": true, "sellPrice": 14.1, "targetProfit": 14000000}, "60x90x3": {"enabled": true, "sellPrice": 14.1, "targetProfit": 14000000}, "60x120x3": {"enabled": true, "sellPrice": 14.55, "targetProfit": 12000000}, "10x10x10": {"enabled": true, "sellPrice": 30.4, "targetProfit": 14000000}, "15x15x15": {"enabled": true, "sellPrice": 41.75, "targetProfit": 14000000}, "d400": {"enabled": true, "sellPrice": 3.9, "targetProfit": 14000000}, "d450": {"enabled": false, "sellPrice": null}, "d500": {"enabled": true, "sellPrice": 4.39, "targetProfit": 14000000}, "d400bmkl": {"enabled": true, "sellPrice": 4.86, "targetProfit": 14000000}, "d400bmkldl": {"enabled": false, "sellPrice": null}, "d500bmkl": {"enabled": true, "sellPrice": 5.48, "qty": 1440, "targetProfit": 14000000}, "item_1795675944911": {"enabled": true, "sellPrice": 16}}, "marketGroup": "kr", "itemIds": ["sv5", "sv3", "svq5", "chẻquay", "10x100x10viên", "15x100x15viên", "10x20x3quay", "10x20x5quay", "20x30x5", "30x60x3", "30x60x5", "50x50x3", "50x50x5", "60x60x3", "60x90x3", "60x120x3", "10x10x10", "15x15x15", "d400", "d450", "d500", "d400bmkl", "d400bmkldl", "d500bmkl", "item_1795675944911"]}, {"id": "inc", "name": "Incheon (INC)", "code": "INCHEON PORT (INC)", "incoterm": "CIF", "containerType": "1 x 20'DC", "buyRate": 26300, "sellRate": 25000, "invoicePct": 18, "roundMode": "auto", "note": "Update giá INC PORT 25.11 (Vol 1 cont)", "fees": [{"id": "hq", "name": "DV hải quan", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1250000, "vatPct": 0}, {"id": "truck", "name": "Trucking", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 4300000, "vatPct": 8}, {"id": "nangha", "name": "Nâng hạ kiểm", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1800000, "vatPct": 0}, {"id": "co", "name": "C/O", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 560000, "vatPct": 0}, {"id": "freight", "name": "Cước tàu", "enabled": true, "calcType": "fixed_cont", "currency": "USD", "amount": 80, "vatPct": 0}, {"id": "csht", "name": "Phí CSHT", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 0, "vatPct": 0}], "overrides": {"sv5": {"enabled": true, "sellPrice": 109}, "sv3": {"enabled": true, "sellPrice": 118}, "svq5": {"enabled": true, "sellPrice": 128}, "chẻquay": {"enabled": true, "sellPrice": 125}, "10x100x10viên": {"enabled": true, "sellPrice": 3.95}, "15x100x15viên": {"enabled": true, "sellPrice": 9.65}, "10x20x3quay": {"enabled": true, "sellPrice": 12.25}, "10x20x5quay": {"enabled": true, "sellPrice": 14.2}, "20x30x5": {"enabled": false, "sellPrice": null}, "30x60x3": {"enabled": true, "sellPrice": 13.45}, "30x60x5": {"enabled": true, "sellPrice": 18.65}, "50x50x3": {"enabled": true, "sellPrice": 13.75}, "50x50x5": {"enabled": true, "sellPrice": 18.95}, "60x60x3": {"enabled": true, "sellPrice": 13.9}, "60x90x3": {"enabled": true, "sellPrice": 13.95}, "60x120x3": {"enabled": true, "sellPrice": 14.65}, "10x10x10": {"enabled": true, "sellPrice": 29.45}, "15x15x15": {"enabled": true, "sellPrice": 40.5}, "d400": {"enabled": true, "sellPrice": 3.86}, "d450": {"enabled": true, "sellPrice": 4.25}, "d500": {"enabled": true, "sellPrice": 4.35}, "d400bmkl": {"enabled": true, "sellPrice": 4.34}, "d400bmkldl": {"enabled": true, "sellPrice": 5.28}, "d500bmkl": {"enabled": true, "sellPrice": 5.27}, "item_1795675944911": {"enabled": true, "sellPrice": null}}, "marketGroup": "kr", "itemIds": ["sv5", "sv3", "svq5", "chẻquay", "10x100x10viên", "15x100x15viên", "10x20x3quay", "10x20x5quay", "20x30x5", "30x60x3", "30x60x5", "50x50x3", "50x50x5", "60x60x3", "60x90x3", "60x120x3", "10x10x10", "15x15x15", "d400", "d450", "d500", "d400bmkl", "d400bmkldl", "d500bmkl", "item_1795675944911"]}, {"id": "pyt", "name": "Pyeongtaek (PYT)", "code": "PYEONGTAEK PORT (PYT)", "incoterm": "CIF", "containerType": "1 x 20'DC", "buyRate": 26300, "sellRate": 25000, "invoicePct": 18, "roundMode": "auto", "note": "Update giá PYT PORT 25.11 (Vol 1 cont)", "fees": [{"id": "hq", "name": "DV hải quan", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1250000, "vatPct": 0}, {"id": "truck", "name": "Trucking", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 4300000, "vatPct": 8}, {"id": "nangha", "name": "Nâng hạ kiểm", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1800000, "vatPct": 0}, {"id": "co", "name": "C/O", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 560000, "vatPct": 0}, {"id": "freight", "name": "Cước tàu", "enabled": true, "calcType": "fixed_cont", "currency": "USD", "amount": 270, "vatPct": 0}], "overrides": {"sv5": {"enabled": true, "sellPrice": 118, "targetProfit": 12000000}, "sv3": {"enabled": true, "sellPrice": 123, "targetProfit": 12000000}, "svq5": {"enabled": true, "sellPrice": 133, "targetProfit": 12000000}, "chẻquay": {"enabled": true, "sellPrice": 136, "targetProfit": 12000000}, "10x100x10viên": {"enabled": true, "sellPrice": 4.1, "targetProfit": 12000000}, "15x100x15viên": {"enabled": true, "sellPrice": 9.98, "targetProfit": 12000000}, "10x20x3quay": {"enabled": true, "sellPrice": 12.8, "targetProfit": 12000000}, "10x20x5quay": {"enabled": true, "sellPrice": 15, "targetProfit": 12000000}, "20x30x5": {"enabled": false, "sellPrice": null}, "30x60x3": {"enabled": true, "sellPrice": 13.95, "targetProfit": 12000000}, "30x60x5": {"enabled": true, "sellPrice": 19.25, "targetProfit": 12000000}, "50x50x3": {"enabled": true, "sellPrice": 14, "targetProfit": 12000000}, "50x50x5": {"enabled": true, "sellPrice": 19.85, "targetProfit": 12000000}, "60x60x3": {"enabled": true, "sellPrice": 14.45, "targetProfit": 12000000}, "60x90x3": {"enabled": true, "sellPrice": 14.45, "targetProfit": 12000000}, "60x120x3": {"enabled": true, "sellPrice": 15.15, "targetProfit": 12000000}, "10x10x10": {"enabled": true, "sellPrice": 31.15, "targetProfit": 12000000}, "15x15x15": {"enabled": true, "sellPrice": 43, "targetProfit": 12000000}, "d400": {"enabled": true, "sellPrice": 3.98, "targetProfit": 12000000}, "d450": {"enabled": true, "sellPrice": 4.4, "targetProfit": 12000000}, "d500": {"enabled": true, "sellPrice": 4.45, "targetProfit": 12000000}, "d400bmkl": {"enabled": true, "sellPrice": 4.95, "targetProfit": 12000000}, "d400bmkldl": {"enabled": true, "sellPrice": 5.4, "targetProfit": 12000000}, "d500bmkl": {"enabled": true, "sellPrice": 5.55, "qty": 1200, "targetProfit": 12000000}, "item_1795675944911": {"enabled": true, "sellPrice": null}}, "marketGroup": "kr", "itemIds": ["sv5", "sv3", "svq5", "chẻquay", "10x100x10viên", "15x100x15viên", "10x20x3quay", "10x20x5quay", "20x30x5", "30x60x3", "30x60x5", "50x50x3", "50x50x5", "60x60x3", "60x90x3", "60x120x3", "10x10x10", "15x15x15", "d400", "d450", "d500", "d400bmkl", "d400bmkldl", "d500bmkl", "item_1795675944911"]}, {"id": "au_26t", "name": "Úc - FOB 26T", "code": "HO CHI MINH PORT (AUSTRALIA)", "incoterm": "FOB", "containerType": "1 x 20'DC (Max 26T)", "buyRate": 26000, "sellRate": 25000, "invoicePct": 18, "roundMode": "auto", "note": "Tổng hợp báo giá Úc FOB 26T (APC · Graham · Slate) — Hun trùng 2,214,000đ + Thùng + Cước $300", "marketGroup": "au_26t", "itemIds": ["au_d500t30", "au_d450t30", "au_d400t30", "au_d500t50", "au_d400t50", "au_800x400x30", "au_800x400x20", "au_600x300x12s", "au_600x300x20s", "au_800x400x20s", "au_500x500x20s", "au_300x600x30s"], "fees": [{"id": "hq", "name": "DV hải quan", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1250000, "vatPct": 0}, {"id": "truck", "name": "Trucking", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 4300000, "vatPct": 8}, {"id": "nangha", "name": "Nâng hạ kiểm", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1800000, "vatPct": 0}, {"id": "co", "name": "C/O", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 560000, "vatPct": 0}, {"id": "freight", "name": "Cước tàu", "enabled": true, "calcType": "fixed_cont", "currency": "USD", "amount": 300, "vatPct": 0}, {"id": "crate", "name": "Đóng thùng", "enabled": true, "calcType": "per_crate", "currency": "VND", "amount": 400000, "vatPct": 0}, {"id": "fum", "name": "Hun trùng", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 2214000, "vatPct": 0}], "overrides": {"au_d500t30": {"enabled": true, "sellPrice": null}, "au_d450t30": {"enabled": true, "sellPrice": null}, "au_d400t30": {"enabled": true, "sellPrice": null}, "au_d500t50": {"enabled": true, "sellPrice": null, "crates": 0}, "au_d400t50": {"enabled": true, "sellPrice": null, "crates": 0}, "au_800x400x30": {"enabled": true, "sellPrice": 17.3}, "au_800x400x20": {"enabled": true, "sellPrice": 15.5}, "au_600x300x12s": {"enabled": true, "sellPrice": null}, "au_600x300x20s": {"enabled": true, "sellPrice": null}, "au_800x400x20s": {"enabled": true, "sellPrice": null}, "au_500x500x20s": {"enabled": true, "sellPrice": null}, "au_300x600x30s": {"enabled": true, "sellPrice": null}}}, {"id": "us_ca_18t", "name": "Mỹ CA - FOB 18T", "code": "HO CHI MINH PORT (OAKLAND, CA)", "incoterm": "FOB", "containerType": "1 x 20'DC (Max 18T)", "buyRate": 26300, "sellRate": 25000, "invoicePct": 18, "roundMode": "auto", "note": "Fleury — Oakland, California FOB 18T (Hun trùng 432k + Cước $320)", "marketGroup": "us_ca_18t", "itemIds": ["usca_10205_c", "usca_10205_nc"], "fees": [{"id": "hq", "name": "DV hải quan", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1250000, "vatPct": 0}, {"id": "truck", "name": "Trucking", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 4000000, "vatPct": 8}, {"id": "nangha", "name": "Nâng hạ kiểm", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1800000, "vatPct": 0}, {"id": "co", "name": "C/O", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 560000, "vatPct": 0}, {"id": "freight", "name": "Cước tàu", "enabled": true, "calcType": "fixed_cont", "currency": "USD", "amount": 320, "vatPct": 0}, {"id": "fum", "name": "Hun trùng", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 400000, "vatPct": 8}, {"id": "crate", "name": "Đóng thùng", "enabled": true, "calcType": "per_crate", "currency": "VND", "amount": 400000, "vatPct": 0}], "overrides": {"usca_10205_c": {"enabled": true, "sellPrice": 20.72}, "usca_10205_nc": {"enabled": true, "sellPrice": 18.6, "crates": 0}}}, {"id": "us_tx_26t", "name": "Mỹ TX - FOB 26T", "code": "HO CHI MINH PORT (HOUSTON, TX)", "incoterm": "FOB", "containerType": "1 x 20'DC (Max 26T)", "buyRate": 26300, "sellRate": 25000, "invoicePct": 18, "roundMode": "auto", "note": "Ferhat — Houston, Texas FOB 26T (Hun trùng 482k + Cước $330)", "marketGroup": "us_tx_26t", "itemIds": ["ustx_16243", "ustx_1010010", "ustx_101010", "ustx_10105", "ustx_10205t", "ustx_sv5_6040", "ustx_sv3", "ustx_svq", "ustx_sv5"], "fees": [{"id": "hq", "name": "DV hải quan", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1250000, "vatPct": 0}, {"id": "truck", "name": "Trucking", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 4300000, "vatPct": 8}, {"id": "nangha", "name": "Nâng hạ kiểm", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1800000, "vatPct": 0}, {"id": "co", "name": "C/O", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 560000, "vatPct": 0}, {"id": "freight", "name": "Cước tàu", "enabled": true, "calcType": "fixed_cont", "currency": "USD", "amount": 330, "vatPct": 0}, {"id": "fum", "name": "Hun trùng", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 482000, "vatPct": 0}, {"id": "crate", "name": "Đóng thùng", "enabled": true, "calcType": "per_crate", "currency": "VND", "amount": 400000, "vatPct": 0}], "overrides": {"ustx_16243": {"enabled": true, "sellPrice": null}, "ustx_1010010": {"enabled": true, "sellPrice": null, "crates": 0}, "ustx_101010": {"enabled": true, "sellPrice": null, "crates": 0}, "ustx_10105": {"enabled": true, "sellPrice": null, "crates": 0}, "ustx_10205t": {"enabled": true, "sellPrice": null, "crates": 0}, "ustx_sv5_6040": {"enabled": true, "sellPrice": null, "crates": 0}, "ustx_sv3": {"enabled": true, "sellPrice": null, "crates": 0}, "ustx_svq": {"enabled": true, "sellPrice": null, "crates": 0}, "ustx_sv5": {"enabled": true, "sellPrice": null, "crates": 0}}}, {"id": "ca_21t", "name": "Canada - FOB 21T", "code": "HO CHI MINH PORT (CANADA)", "incoterm": "FOB", "containerType": "1 x 20'DC (Max 21T)", "buyRate": 26300, "sellRate": 25000, "invoicePct": 18, "roundMode": "auto", "note": "Jody & River — Canada FOB 20T–21T (Hun trùng 400k + Cước $340)", "marketGroup": "ca_21t", "itemIds": ["ca_sv5", "ca_sv3", "ca_svq", "ca_40x50x3", "ca_50x60x3", "ca_60x70x3", "ca_bazan20t", "ca_soiden", "ca_soitrang"], "fees": [{"id": "hq", "name": "DV hải quan", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1250000, "vatPct": 0}, {"id": "truck", "name": "Trucking", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 4300000, "vatPct": 8}, {"id": "nangha", "name": "Nâng hạ kiểm", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1800000, "vatPct": 0}, {"id": "co", "name": "C/O", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 560000, "vatPct": 0}, {"id": "freight", "name": "Cước tàu", "enabled": true, "calcType": "fixed_cont", "currency": "USD", "amount": 340, "vatPct": 0}, {"id": "fum", "name": "Hun trùng", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 400000, "vatPct": 0}], "overrides": {"ca_sv5": {"enabled": true, "sellPrice": null}, "ca_sv3": {"enabled": true, "sellPrice": null}, "ca_svq": {"enabled": true, "sellPrice": null}, "ca_40x50x3": {"enabled": true, "sellPrice": null, "crates": 0}, "ca_50x60x3": {"enabled": true, "sellPrice": null, "crates": 0}, "ca_60x70x3": {"enabled": true, "sellPrice": null, "crates": 0}, "ca_bazan20t": {"enabled": true, "sellPrice": null}, "ca_soiden": {"enabled": true, "sellPrice": 150}, "ca_soitrang": {"enabled": true, "sellPrice": 130}}}, {"id": "sg_21t", "name": "Singapore - FOB 21T", "code": "HO CHI MINH PORT (SINGAPORE)", "incoterm": "FOB", "containerType": "1 x 20'DC (Max 21T)", "buyRate": 26000, "sellRate": 25000, "invoicePct": 18, "roundMode": "auto", "note": "Patsy — Singapore FOB 21T (Hun trùng 400k + Thùng 400k + Cước $300)", "marketGroup": "sg_21t", "itemIds": ["sg_6060_20h", "sg_3030_20h", "sg_6060_20k", "sg_3030_20k"], "fees": [{"id": "hq", "name": "DV hải quan", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1250000, "vatPct": 0}, {"id": "truck", "name": "Trucking", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 4300000, "vatPct": 8}, {"id": "nangha", "name": "Nâng hạ kiểm", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1800000, "vatPct": 0}, {"id": "co", "name": "C/O", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 560000, "vatPct": 0}, {"id": "freight", "name": "Cước tàu", "enabled": true, "calcType": "fixed_cont", "currency": "USD", "amount": 300, "vatPct": 0}, {"id": "crate", "name": "Đóng thùng", "enabled": true, "calcType": "per_crate", "currency": "VND", "amount": 400000, "vatPct": 0}, {"id": "fum", "name": "Hun trùng", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 400000, "vatPct": 0}], "overrides": {"sg_6060_20h": {"enabled": true, "sellPrice": null}, "sg_3030_20h": {"enabled": true, "sellPrice": null}, "sg_6060_20k": {"enabled": true, "sellPrice": null}, "sg_3030_20k": {"enabled": true, "sellPrice": null}}}, {"id": "th_27t", "name": "Thái Lan - FOB 27T", "code": "HO CHI MINH PORT (BANGKOK)", "incoterm": "FOB", "containerType": "1 x 20'DC (Max 27T)", "buyRate": 26000, "sellRate": 25000, "invoicePct": 18, "roundMode": "auto", "note": "Paul — Bangkok, Thái Lan FOB 27T (Cước $120, không hun trùng/thùng)", "marketGroup": "th_27t", "itemIds": ["th_sv5", "th_sv3", "th_svq5", "th_chequay", "th_30x60x3", "th_60x90x3", "th_30x60x5", "th_10x20x5", "th_60x60x3", "th_50x50x3", "th_50x50x5", "th_10x10x10"], "fees": [{"id": "hq", "name": "DV hải quan", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1250000, "vatPct": 0}, {"id": "truck", "name": "Trucking", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 4300000, "vatPct": 8}, {"id": "nangha", "name": "Nâng hạ kiểm", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1800000, "vatPct": 0}, {"id": "co", "name": "C/O", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 560000, "vatPct": 0}, {"id": "freight", "name": "Cước tàu", "enabled": true, "calcType": "fixed_cont", "currency": "USD", "amount": 120, "vatPct": 0}], "overrides": {"th_sv5": {"enabled": true, "sellPrice": null}, "th_sv3": {"enabled": true, "sellPrice": null}, "th_svq5": {"enabled": true, "sellPrice": null}, "th_chequay": {"enabled": true, "sellPrice": null}, "th_30x60x3": {"enabled": true, "sellPrice": null, "crates": 0}, "th_60x90x3": {"enabled": true, "sellPrice": null, "crates": 0}, "th_30x60x5": {"enabled": true, "sellPrice": null, "crates": 0}, "th_10x20x5": {"enabled": true, "sellPrice": null, "crates": 0}, "th_60x60x3": {"enabled": true, "sellPrice": null, "crates": 0}, "th_50x50x3": {"enabled": true, "sellPrice": null, "crates": 0}, "th_50x50x5": {"enabled": true, "sellPrice": null, "crates": 0}, "th_10x10x10": {"enabled": true, "sellPrice": null, "crates": 0}}}, {"id": "tr_275t", "name": "Thổ Nhĩ Kỳ - FOB 27.5T", "code": "HO CHI MINH PORT (IZMIR, TURKEY)", "incoterm": "FOB", "containerType": "1 x 20'DC (Max 27.5T)", "buyRate": 26300, "sellRate": 25200, "invoicePct": 18, "roundMode": "auto", "note": "Eray — İzmir, Thổ Nhĩ Kỳ FOB 27.5T (Cước $310 + Thùng 400k + CSHT 250k)", "marketGroup": "tr_275t", "itemIds": ["tr_sv5", "tr_sv3h200", "tr_svq5", "tr_chequay", "tr_10x10x3", "tr_10x10x5", "tr_50x50x3", "tr_10x20x3", "tr_60x60x3", "tr_50x50x5", "tr_30x60x5", "tr_20x10x5", "tr_20x30x5", "tr_150x150x150", "tr_30x60x3h", "tr_10x10x10", "tr_30x60x6"], "fees": [{"id": "hq", "name": "DV hải quan", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1250000, "vatPct": 0}, {"id": "truck", "name": "Trucking", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 4300000, "vatPct": 8}, {"id": "nangha", "name": "Nâng hạ kiểm", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 1800000, "vatPct": 0}, {"id": "co", "name": "C/O", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 560000, "vatPct": 0}, {"id": "freight", "name": "Cước tàu", "enabled": true, "calcType": "fixed_cont", "currency": "USD", "amount": 310, "vatPct": 0}, {"id": "csht", "name": "Phí CSHT", "enabled": true, "calcType": "fixed_cont", "currency": "VND", "amount": 250000, "vatPct": 0}, {"id": "crate", "name": "Đóng thùng", "enabled": true, "calcType": "per_crate", "currency": "VND", "amount": 400000, "vatPct": 0}], "overrides": {"tr_sv5": {"enabled": true, "sellPrice": 128, "crates": 0}, "tr_sv3h200": {"enabled": true, "sellPrice": null}, "tr_svq5": {"enabled": true, "sellPrice": 150, "crates": 0}, "tr_chequay": {"enabled": true, "sellPrice": null}, "tr_10x10x3": {"enabled": true, "sellPrice": null}, "tr_10x10x5": {"enabled": true, "sellPrice": null}, "tr_50x50x3": {"enabled": true, "sellPrice": 14.65, "crates": 0}, "tr_10x20x3": {"enabled": true, "sellPrice": 13.8, "crates": 0}, "tr_60x60x3": {"enabled": true, "sellPrice": 15, "crates": 0}, "tr_50x50x5": {"enabled": true, "sellPrice": 19.8, "crates": 0}, "tr_30x60x5": {"enabled": true, "sellPrice": 19.7, "crates": 0}, "tr_20x10x5": {"enabled": true, "sellPrice": null}, "tr_20x30x5": {"enabled": true, "sellPrice": 17.3, "crates": 0}, "tr_150x150x150": {"enabled": true, "sellPrice": 49.5, "crates": 0}, "tr_30x60x3h": {"enabled": true, "sellPrice": null}, "tr_10x10x10": {"enabled": true, "sellPrice": null}, "tr_30x60x6": {"enabled": true, "sellPrice": 4.1, "crates": 0}}}]};
@@ -2628,6 +2633,7 @@ function isPackUnit(u) {
 }
 function normalizeState(data) {
   if (!data || !Array.isArray(data.items) || !Array.isArray(data.ports)) return data;
+  if (!Array.isArray(data.deletedPorts)) data.deletedPorts = [];
   data.items.forEach(it => {
     it.unit = normalizeUnit(it.unit);
     if (isPackUnit(it.unit) && (!it.crates || it.crates <= 0)) it.crates = it.qty;
@@ -2663,6 +2669,39 @@ let configCollapsed = false;
 
 function clone(obj) { return JSON.parse(JSON.stringify(obj)); }
 
+const APP_DB_NAME = 'vinhcuu_pricing_local_v1';
+const APP_DB_STORE = 'records';
+let appDatabasePromise;
+function openAppDatabase() {
+  if (appDatabasePromise) return appDatabasePromise;
+  appDatabasePromise = new Promise((resolve, reject) => {
+    if (!window.indexedDB) { reject(new Error('IndexedDB is unavailable')); return; }
+    const request = indexedDB.open(APP_DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(APP_DB_STORE)) request.result.createObjectStore(APP_DB_STORE);
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error('Could not open local database'));
+  });
+  return appDatabasePromise;
+}
+function readLocalRecord(db, key) {
+  return new Promise((resolve, reject) => {
+    const req = db.transaction(APP_DB_STORE, 'readonly').objectStore(APP_DB_STORE).get(key);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+function writeLocalRecord(db, key, value) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(APP_DB_STORE, 'readwrite');
+    tx.objectStore(APP_DB_STORE).put(value, key);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error('Local database write was aborted'));
+  });
+}
+
 function loadState() {
   for (const key of [STORAGE_KEY, LEGACY_STORAGE_KEY]) {
     try {
@@ -2679,8 +2718,28 @@ function loadState() {
 }
 
 function saveState(skipCloud) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+  try {
+    const compact = { ...state };
+    delete compact.deletedPorts;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(compact));
+  } catch (e) {}
+  openAppDatabase()
+    .then(db => writeLocalRecord(db, 'appState', clone(state)))
+    .catch(() => showToast('Không lưu được dữ liệu trên máy này. Hãy kiểm tra dung lượng trình duyệt.'));
   if (!skipCloud && typeof scheduleCloudSync === 'function') scheduleCloudSync();
+}
+
+async function restoreStateFromIndexedDb() {
+  const db = await openAppDatabase();
+  const saved = await readLocalRecord(db, 'appState');
+  if (saved && Array.isArray(saved.items) && Array.isArray(saved.ports) && saved.ports.length) {
+    state = normalizeState(saved);
+    if (!state.ports.some(p => p.id === activePortId)) activePortId = state.ports[0].id;
+    const activeItems = getPortItems(getActivePort());
+    if (!activeItems.some(i => i.id === selectedItemId)) selectedItemId = activeItems[0]?.id || state.items[0]?.id || null;
+  } else {
+    await writeLocalRecord(db, 'appState', clone(state));
+  }
 }
 
 function showToast(msg) {
@@ -2907,6 +2966,8 @@ function updateNavBadges() {
   if (bItem) bItem.textContent = getPortItems(curPort).length;
   if (bPort) bPort.textContent = state.ports.length;
   if (pLbl) pLbl.textContent = curPort.name;
+  const trashCount = document.getElementById('portTrashCount');
+  if (trashCount) trashCount.textContent = (state.deletedPorts || []).length;
 }
 
 const ACTIVE_FOLDER_KEY = 'vc_active_folder_v1';
@@ -4450,12 +4511,53 @@ function deleteCurrentPort() {
   const cur = getActivePort();
   if (!confirm(`Xóa cảng "${cur.name}"?`)) return;
   state.ports = state.ports.filter(p => p.id !== cur.id);
+  state.deletedPorts = Array.isArray(state.deletedPorts) ? state.deletedPorts : [];
+  state.deletedPorts.unshift({ ...cur, deletedAt: Date.now() });
   activePortId = state.ports[0].id;
   selectedItemId = getPortItems(state.ports[0])[0]?.id || null;
   saveState();
-  if (typeof deletePortFromCloud === 'function') deletePortFromCloud(cur.id);
   renderAll();
-  showToast('Đã xóa cảng ' + cur.name);
+  showToast('Đã chuyển cảng vào thùng rác: ' + cur.name);
+}
+
+function renderPortTrash() {
+  const list = document.getElementById('portTrashList');
+  const ports = Array.isArray(state.deletedPorts) ? state.deletedPorts : [];
+  const count = document.getElementById('portTrashModalCount');
+  if (count) count.textContent = ports.length;
+  if (!list) return;
+  if (!ports.length) {
+    list.innerHTML = '<p style="color:var(--text-muted);">Thùng rác đang trống.</p>';
+    return;
+  }
+  list.innerHTML = ports.map(p => `<div class="trash-port-row" style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border);"><div><strong>${escHtml(p.name || p.code || 'Cảng')}</strong><div style="font-size:12px;color:var(--text-muted);">${escHtml(p.code || '')} · Đã xóa ${new Date(p.deletedAt || Date.now()).toLocaleString('vi-VN')}</div></div><div style="display:flex;gap:6px;"><button type="button" class="sm" data-restore-port="${escHtml(p.id)}">Khôi phục</button><button type="button" class="sm" data-purge-port="${escHtml(p.id)}" style="color:var(--red);">Xóa hẳn</button></div></div>`).join('');
+  list.querySelectorAll('[data-restore-port]').forEach(btn => btn.onclick = () => restoreDeletedPort(btn.dataset.restorePort));
+  list.querySelectorAll('[data-purge-port]').forEach(btn => btn.onclick = () => permanentlyDeletePort(btn.dataset.purgePort));
+}
+function openPortTrash() {
+  renderPortTrash();
+  openModal('portTrashModal');
+}
+function restoreDeletedPort(portId) {
+  const idx = (state.deletedPorts || []).findIndex(p => p.id === portId);
+  if (idx < 0) return;
+  const [port] = state.deletedPorts.splice(idx, 1);
+  delete port.deletedAt;
+  state.ports.push(port);
+  activePortId = port.id;
+  selectedItemId = getPortItems(port)[0]?.id || null;
+  saveState();
+  renderAll(); renderPortTrash();
+  showToast('Đã khôi phục cảng ' + port.name);
+}
+function permanentlyDeletePort(portId) {
+  const port = (state.deletedPorts || []).find(p => p.id === portId);
+  if (!port || !confirm(`Xóa vĩnh viễn cảng "${port.name}"?`)) return;
+  state.deletedPorts = state.deletedPorts.filter(p => p.id !== portId);
+  saveState();
+  if (typeof deletePortFromCloud === 'function') deletePortFromCloud(portId).then(() => pushAllToCloud(false));
+  renderAll(); renderPortTrash();
+  showToast('Đã xóa hẳn cảng ' + port.name);
 }
 
 function openSyncPortItemsModal() {
@@ -4546,6 +4648,25 @@ const QUOTE_PROFILE_STORAGE_KEY = 'export_stone_quote_profile_v1';
 const ITEM_IMAGES_STORAGE_KEY = 'export_stone_item_images_v1';
 const QUOTE_ITEM_SPECS_STORAGE_KEY = 'export_stone_quote_item_specs_v1';
 let pendingUploadItemId = null;
+let itemImageCache = (() => {
+  try {
+    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(ITEM_IMAGES_STORAGE_KEY) : null;
+    return raw ? (JSON.parse(raw) || {}) : {};
+  } catch (e) { return {}; }
+})();
+
+async function restoreItemImagesFromIndexedDb() {
+  const db = await openAppDatabase();
+  const stored = await readLocalRecord(db, 'itemImages');
+  const legacy = itemImageCache;
+  itemImageCache = stored && typeof stored === 'object' ? stored : {};
+  let migrated = false;
+  Object.entries(legacy).forEach(([id, image]) => {
+    if (!itemImageCache[id] && image) { itemImageCache[id] = image; migrated = true; }
+  });
+  if (!stored || migrated) await writeLocalRecord(db, 'itemImages', itemImageCache);
+  try { localStorage.removeItem(ITEM_IMAGES_STORAGE_KEY); } catch (e) {}
+}
 
 function loadQuoteItemSpecs() {
   try {
@@ -4601,18 +4722,18 @@ function clearQuoteItemSpecOverride(portId, itemId) {
 }
 
 function loadItemImages() {
-  try {
-    const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(ITEM_IMAGES_STORAGE_KEY) : null;
-    if (raw) return JSON.parse(raw) || {};
-  } catch (e) {}
-  return {};
+  return itemImageCache;
 }
 function saveItemImages(map) {
-  try {
-    if (typeof localStorage !== 'undefined') localStorage.setItem(ITEM_IMAGES_STORAGE_KEY, JSON.stringify(map));
-  } catch (e) {
-    showToast('Bộ nhớ trình duyệt gần đầy, hãy xóa bớt ảnh cũ nếu cần');
-  }
+  itemImageCache = map && typeof map === 'object' ? map : {};
+  const snapshot = { ...itemImageCache };
+  openAppDatabase()
+    .then(db => writeLocalRecord(db, 'itemImages', snapshot))
+    .then(() => { try { localStorage.removeItem(ITEM_IMAGES_STORAGE_KEY); } catch (e) {} })
+    .catch(() => {
+      try { localStorage.setItem(ITEM_IMAGES_STORAGE_KEY, JSON.stringify(snapshot)); }
+      catch (e) { showToast('Không lưu được ảnh. Hãy giải phóng dung lượng trình duyệt.'); }
+    });
 }
 function getItemQuoteImage(itemId, customMap) {
   const m = customMap || loadItemImages();
@@ -5539,8 +5660,8 @@ function mergeParsedBackupData(parsed) {
     }
   });
 
-  const existingPortIds = new Set(state.ports.map(pt => pt.id));
-  const existingPortNames = new Set(state.ports.map(pt => String(pt.name || '').trim().toLowerCase()));
+  const existingPortIds = new Set([...state.ports, ...(state.deletedPorts || [])].map(pt => pt.id));
+  const existingPortNames = new Set([...state.ports, ...(state.deletedPorts || [])].map(pt => String(pt.name || '').trim().toLowerCase()));
   const specsMap = loadQuoteItemSpecs();
   const imgsMap = loadItemImages();
   const inSpecs = parsed.quoteItemSpecs || {};
@@ -5590,6 +5711,14 @@ function mergeParsedBackupData(parsed) {
     existingPortNames.add(String(np.name).trim().toLowerCase());
     lastNewPortId = np.id;
     addedPorts++;
+  });
+
+  (Array.isArray(parsed.deletedPorts) ? parsed.deletedPorts : []).forEach(rawPort => {
+    if (!rawPort || !rawPort.id || existingPortIds.has(rawPort.id)) return;
+    const deleted = clone(rawPort);
+    deleted.deletedAt = deleted.deletedAt || Date.now();
+    state.deletedPorts.push(deleted);
+    existingPortIds.add(deleted.id);
   });
 
   saveQuoteItemSpecs(specsMap);
@@ -8378,27 +8507,31 @@ async function pushAllToCloud(notify) {
   }
   try {
     setCloudBadge('syncing', 'Cloud: Đang đẩy...');
-    const batch = cloudDb.batch();
     const now = Date.now();
-    batch.set(cloudDb.collection('vinhcuu_meta').doc('catalog'), {
+    const ports = [...state.ports.map((p, idx) => ({ ...p, isDeleted: false, deletedAt: null, orderIdx: idx })),
+      ...(state.deletedPorts || []).map((p, idx) => ({ ...p, isDeleted: true, orderIdx: idx }))];
+    const records = [
+      [cloudDb.collection('vinhcuu_meta').doc('catalog'), {
       items: state.items,
       updatedAt: now,
       clientId: CLOUD_CLIENT_ID
-    });
-    batch.set(cloudDb.collection('vinhcuu_meta').doc('quoteSpecs'), {
+      }],
+      [cloudDb.collection('vinhcuu_meta').doc('quoteSpecs'), {
       specs: loadQuoteItemSpecs(),
       updatedAt: now,
       clientId: CLOUD_CLIENT_ID
-    });
-    state.ports.forEach((pt, idx) => {
-      batch.set(cloudDb.collection('vinhcuu_ports').doc(pt.id), {
+      }],
+      ...ports.map(pt => [cloudDb.collection('vinhcuu_ports').doc(pt.id), {
         ...pt,
-        orderIdx: idx,
         updatedAt: now,
         clientId: CLOUD_CLIENT_ID
-      });
-    });
-    await batch.commit();
+      }])
+    ];
+    for (let start = 0; start < records.length; start += 450) {
+      const batch = cloudDb.batch();
+      records.slice(start, start + 450).forEach(([ref, data]) => batch.set(ref, data));
+      await batch.commit();
+    }
     setCloudBadge('live', 'Cloud: Realtime');
     if (notify) showToast(`Đã đẩy ${state.ports.length} cảng & ${state.items.length} mã lên Cloud`);
   } catch (e) {
@@ -8423,7 +8556,8 @@ async function pullAllFromCloud(notify) {
     }
     if (!portsSnap.empty) {
       const remotePorts = portsSnap.docs.map(d => d.data()).sort((a, b) => (a.orderIdx ?? 999) - (b.orderIdx ?? 999));
-      state.ports = remotePorts;
+      state.ports = remotePorts.filter(p => !p.isDeleted && !p.deletedAt);
+      state.deletedPorts = remotePorts.filter(p => p.isDeleted || p.deletedAt);
     }
     if (specsSnap.exists && specsSnap.data()?.specs) {
       saveQuoteItemSpecs(specsSnap.data().specs, true);
@@ -8484,13 +8618,15 @@ function initFirebaseCloudSync() {
       }
       if (snap.metadata.hasPendingWrites) return;
       const fromOther = snap.docs.some(d => d.data()?.clientId !== CLOUD_CLIENT_ID);
-      if (!fromOther && snap.docs.length === state.ports.length) {
+      const knownPortIds = new Set([...state.ports, ...(state.deletedPorts || [])].map(p => p.id));
+      if (!fromOther && snap.docs.length === knownPortIds.size && snap.docs.every(d => knownPortIds.has(d.id))) {
         setCloudBadge('live', 'Cloud: Realtime');
         return;
       }
       if (!snap.empty) {
         const remotePorts = snap.docs.map(d => d.data()).sort((a, b) => (a.orderIdx ?? 999) - (b.orderIdx ?? 999));
-        state.ports = remotePorts;
+        state.ports = remotePorts.filter(p => !p.isDeleted && !p.deletedAt);
+        state.deletedPorts = remotePorts.filter(p => p.isDeleted || p.deletedAt);
         state = normalizeState(state);
         if (!state.ports.some(p => p.id === activePortId)) activePortId = state.ports[0]?.id || 'busan';
         saveState(true);
@@ -8504,8 +8640,10 @@ function initFirebaseCloudSync() {
 }
 
 if (typeof window !== 'undefined') {
-  renderAll();
-  initFirebaseCloudSync();
+  Promise.allSettled([restoreStateFromIndexedDb(), restoreItemImagesFromIndexedDb()]).then(() => {
+    renderAll();
+    initFirebaseCloudSync();
+  });
 }
 </script>
 </body>

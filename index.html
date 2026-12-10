@@ -2343,12 +2343,30 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
   </form>
 </dialog>
 
-<dialog id="cloudSyncModal" class="app-dialog" closedby="any" aria-labelledby="cloudSyncTitle">
+<dialog id="cloudSyncModal" class="app-dialog wide" closedby="any" aria-labelledby="cloudSyncTitle" onclose="cloudErrorDialogShown = false">
   <div class="dialog-header">
     <h1 id="cloudSyncTitle" class="dialog-title">Đồng bộ Realtime (Firebase Firestore)</h1>
     <form method="dialog"><button type="submit" value="cancel" class="sm">Đóng</button></form>
   </div>
   <div class="dialog-body">
+    <section id="cloudErrorHero" role="alert" aria-live="assertive" style="display:none; margin-bottom:16px; padding:18px 20px; border:2px solid #dc2626; border-radius:14px; background:#fff1f2; color:#7f1d1d; box-shadow:0 8px 26px rgba(127,29,29,.12);">
+      <div style="font-size:22px; line-height:1.25; font-weight:800; margin-bottom:8px;">⚠️ Cloud đang lỗi — dữ liệu mới chưa lên máy chủ</div>
+      <div style="font-size:15px; line-height:1.6; margin-bottom:10px;">Ứng dụng vẫn lưu thay đổi trên trình duyệt/máy này. Hãy tải file JSON ngay để có bản dự phòng trước khi đóng trình duyệt hoặc đổi máy.</div>
+      <div id="cloudModalError" style="margin:10px 0; padding:11px 13px; border-radius:9px; background:#fee2e2; color:#7f1d1d; font-size:14px; line-height:1.55; white-space:pre-wrap; overflow-wrap:anywhere;"></div>
+      <div style="font-size:15px; font-weight:750; margin:14px 0 5px;">Cách giữ và đưa dữ liệu cảng lên lại</div>
+      <ol style="margin:4px 0 14px; padding-left:24px; font-size:14px; line-height:1.65;">
+        <li><strong>Lưu bản dự phòng:</strong> bấm “Tải JSON về máy” bên dưới. Giữ file <code>Du_Lieu_Gia_Cang_....json</code> ở nơi dễ tìm; file gồm dữ liệu bảng giá và các cảng trên máy lúc tải.</li>
+        <li><strong>Đợi quota Firestore hồi:</strong> xem trạng thái Cloud ở đầu cửa sổ. Nếu còn báo lỗi, chưa nên tải lại từ Cloud vì thao tác đó có thể thay dữ liệu đang mở trên máy.</li>
+        <li><strong>Gộp các cảng mới:</strong> sau khi quota hồi, bấm “Chọn file backup để Gộp JSON”, chọn file vừa tải và đợi thông báo “Đã gộp”. Cách gộp giữ dữ liệu Cloud hiện có và thêm cảng còn thiếu.</li>
+        <li><strong>Xác nhận đã lên Cloud:</strong> chờ trạng thái “Cloud: Đã đồng bộ” hoặc “Cloud: Realtime”. Nếu file đã được gộp nhưng Cloud vẫn lỗi, giữ nguyên dữ liệu và bấm “Thử đồng bộ lại” sau đó.</li>
+      </ol>
+      <div style="font-size:13px; line-height:1.5; padding:10px 12px; border-radius:9px; background:#ffedd5; color:#7c2d12;">Nếu bạn đang ở cùng máy/trình duyệt có dữ liệu mới, dữ liệu đó vẫn còn cục bộ; file JSON là bản dự phòng để gộp/khôi phục khi cần. Không xóa dữ liệu trang web hoặc bộ nhớ trình duyệt cho tới khi xác nhận đã đồng bộ.</div>
+      <div style="display:flex; flex-wrap:wrap; gap:9px; margin-top:14px;">
+        <button type="button" class="primary" style="font-size:14px; padding:10px 15px;" onclick="exportJsonBackup()">Tải JSON về máy</button>
+        <button type="button" style="font-size:14px; padding:10px 15px;" onclick="document.getElementById('mergeJsonInput').click()">Chọn file backup để Gộp JSON</button>
+        <button type="button" style="font-size:14px; padding:10px 15px;" onclick="retryCloudSyncNow()">Thử đồng bộ lại</button>
+      </div>
+    </section>
     <div style="padding:10px 12px; border-radius:10px; background:var(--surface-alt); border:1px solid var(--border); margin-bottom:12px;">
       <div style="font-size:12.5px; font-weight:700; margin-bottom:4px;">Trạng thái kết nối: <span id="cloudModalStatus" style="color:var(--primary-light);">Đang kiểm tra...</span></div>
       <div style="font-size:11.5px; color:var(--text-muted);">Project: <code>vinhcuu-export-pricing</code> · Vùng: <code>asia-southeast1 (Singapore)</code></div>
@@ -2356,7 +2374,6 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
       <div style="font-size:11px; color:var(--text-muted); margin-top:4px;">Nhiều máy mở cùng lúc và kết nối lại thường xuyên làm tăng lượt đọc; mỗi lần lưu thay đổi làm tăng lượt ghi. Khi chạm hạn mức Firestore, kiểm tra mức dùng trong Firebase Console và giảm số máy/tab mở bảng giá.</div>
       <div id="cloudLocalSafety" style="font-size:11.5px; margin-top:8px; padding:8px; border-radius:8px; background:#fff7ed; color:#9a3412;">Dữ liệu vẫn được lưu trên trình duyệt này. Nếu Cloud lỗi, hãy tải file sao lưu JSON để giữ thêm một bản an toàn.</div>
       <div id="cloudLastSuccess" style="font-size:11px; color:var(--text-muted); margin-top:6px;"></div>
-      <div id="cloudModalError" role="status" style="display:none;margin-top:8px;padding:8px;border-radius:8px;background:#fef2f2;color:#991b1b;font-size:12px;white-space:pre-wrap;overflow-wrap:anywhere;"></div>
     </div>
     <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:600; cursor:pointer; margin-bottom:12px;">
       <input type="checkbox" id="cloudSyncEnabledChk" checked onchange="toggleCloudSyncEnabled(this.checked)">
@@ -8490,6 +8507,7 @@ let cloudHasLoadedCatalog = false;
 let cloudHasLoadedSpecs = false;
 let cloudIsBootstrapping = false;
 let cloudHasInitialServerSnapshot = false;
+let cloudErrorDialogShown = false;
 const CLOUD_LAST_SUCCESS_KEY = 'export_stone_cloud_last_success_v1';
 const CLOUD_QUOTA_PAUSE_KEY = 'export_stone_cloud_quota_pause_until_v1';
 const CLOUD_QUOTA_BACKOFF_MS = 30 * 60 * 1000;
@@ -8567,9 +8585,15 @@ function setCloudBadge(mode, text) {
 }
 function setCloudErrorDetails(message) {
   const box = document.getElementById('cloudModalError');
-  if (!box) return;
+  const hero = document.getElementById('cloudErrorHero');
+  if (!box || !hero) return;
   box.textContent = message || '';
-  box.style.display = message ? 'block' : 'none';
+  hero.style.display = message ? 'block' : 'none';
+  const dialog = document.getElementById('cloudSyncModal');
+  if (message && dialog && !dialog.open && !cloudErrorDialogShown) {
+    cloudErrorDialogShown = true;
+    openCloudSyncModal();
+  }
 }
 function waitForCloudOperation(promise, operation, timeoutMs = 20000) {
   let timer;

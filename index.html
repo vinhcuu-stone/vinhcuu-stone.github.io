@@ -2718,6 +2718,7 @@ function loadState() {
 }
 
 function saveState(skipCloud) {
+  state._localSavedAt = Date.now();
   try {
     const compact = { ...state };
     delete compact.deletedPorts;
@@ -2733,7 +2734,10 @@ async function restoreStateFromIndexedDb() {
   const db = await openAppDatabase();
   const saved = await readLocalRecord(db, 'appState');
   if (saved && Array.isArray(saved.items) && Array.isArray(saved.ports) && saved.ports.length) {
-    state = normalizeState(saved);
+    const savedAt = Number(saved._localSavedAt || 0);
+    const localAt = Number(state._localSavedAt || 0);
+    state = normalizeState(savedAt >= localAt ? saved : state);
+    delete state._localSavedAt;
     if (!state.ports.some(p => p.id === activePortId)) activePortId = state.ports[0].id;
     const activeItems = getPortItems(getActivePort());
     if (!activeItems.some(i => i.id === selectedItemId)) selectedItemId = activeItems[0]?.id || state.items[0]?.id || null;
@@ -4664,7 +4668,8 @@ async function restoreItemImagesFromIndexedDb() {
   Object.entries(legacy).forEach(([id, image]) => {
     if (!itemImageCache[id] && image) { itemImageCache[id] = image; migrated = true; }
   });
-  if (!stored || migrated) await writeLocalRecord(db, 'itemImages', itemImageCache);
+  if (migrated) await writeLocalRecord(db, 'itemImages', itemImageCache);
+  else if (!stored && !Object.keys(itemImageCache).length) await writeLocalRecord(db, 'itemImages', itemImageCache);
   try { localStorage.removeItem(ITEM_IMAGES_STORAGE_KEY); } catch (e) {}
 }
 
@@ -4731,6 +4736,7 @@ function saveItemImages(map) {
     .then(db => writeLocalRecord(db, 'itemImages', snapshot))
     .then(() => { try { localStorage.removeItem(ITEM_IMAGES_STORAGE_KEY); } catch (e) {} })
     .catch(() => {
+      if (itemImageCache !== snapshot) return;
       try { localStorage.setItem(ITEM_IMAGES_STORAGE_KEY, JSON.stringify(snapshot)); }
       catch (e) { showToast('Không lưu được ảnh. Hãy giải phóng dung lượng trình duyệt.'); }
     });

@@ -1,0 +1,244 @@
+rules_version = '2';
+// Pricing data model (all other collections, nested paths and grants are private).
+//   vinhcuu_meta/catalog, quoteSpecs: read-only legacy reference documents.
+//   vinhcuu_meta/portIndex: server-seeded directory. entries maps each port
+//     ID to its public-to-the-team label fields, plus folders, version, changedId,
+//     actor (uid) and savedAt (server timestamp). Exactly one port per change.
+//   vinhcuu_ports/{id}: name, fees[], overrides{}, itemIds[], optional
+//     settings, extraItems{}, quoteSpecs{}, locked, isDeleted and deletedAt.
+//     vcRev increases by one, vcLast records the author and server time, and
+//     vcHistory holds up to 30 exact preceding events, oldest first.
+//     Legacy ports acquire these fields on the first explicit edit only.
+//   vinhcuu_feedback/{id}: uid, username, port/item IDs and labels, text,
+//     createdAt (server timestamp), done. Only the status can ever change.
+// Claims are assigned by a trusted Admin SDK process, never by the browser.
+// Business calculations and descriptions in the audit summary are client
+// supplied. The rules protect identity, chronology, the envelope and lock state.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    function isOwner(uid) {
+      return isAuthenticated() && request.auth.uid == uid;
+    }
+    function uidUnchanged() {
+      return isOwner(request.resource.data.uid);
+    }
+    function uidNotModified() {
+      return request.resource.data.uid == resource.data.uid;
+    }
+    function isAdmin() {
+      return isAuthenticated() && request.auth.token.get('vcRole', '') == 'admin'
+        && request.auth.token.get('vcName', '') == 'admin';
+    }
+    function isTeamMember() {
+      return isAdmin() || (isAuthenticated()
+        && request.auth.token.get('vcRole', '') == 'editor'
+        && request.auth.token.get('vcName', '') in ['user1', 'user2', 'user3']);
+    }
+    function text(value, lo, hi) {
+      return value is string && value.size() >= lo && value.size() <= hi;
+    }
+    function inRange(value, lo, hi) {
+      return value is number && value >= lo && value <= hi;
+    }
+    function safeId(value) {
+      return value is string && value.matches('^[a-zA-Z0-9_-]{1,200}$')
+        && !(value in ['prototype', 'constructor', '__proto__']);
+    }
+    function safeItemId(value) {
+      // Existing Vietnamese IDs can contain composed or combining accents.
+      return value is string && value.matches('^[\\p{L}\\p{M}0-9_-]{1,200}$')
+        && !(value in ['prototype', 'constructor', '__proto__']);
+    }
+    function boundedPage(maximum) {
+      return request.query.limit != null && request.query.limit > 0
+        && request.query.limit <= maximum && request.query.get('offset', 0) == 0;
+    }
+    function isValidLast(last) {
+      return last is map
+        && last.keys().hasOnly(['uid', 'username', 'at', 'action', 'summary', 'opId'])
+        && isOwner(last.uid) && last.username == request.auth.token.vcName
+        && last.at == request.time
+        && text(last.summary, 1, 32000) && text(last.opId, 1, 160)
+        && last.action in ['create', 'clone', 'merge', 'edit', 'sync', 'restore',
+                           'lock', 'unlock', 'trash', 'untrash'];
+    }
+    function isValidHistory(before, after) {
+      let previous = before.get('vcHistory', []);
+      let last = before.get('vcLast', null);
+      let kept = previous.size() == 30 ? previous[1:30] : previous;
+      return previous is list && previous.size() <= 30
+        && (last == null
+          ? after.vcHistory == [] && previous == []
+          : (after.vcHistory == kept.concat([last]) && last.opId != after.vcLast.opId));
+    }
+    function validIds(ids) {
+      return ids is list && ids.size() <= 5000
+        && (ids.size() == 0 || (ids.toSet().size() == ids.size()
+          && ids.join('|').matches('^[\\p{L}\\p{M}0-9_-]{1,200}([|][\\p{L}\\p{M}0-9_-]{1,200})*$')
+          && !ids.hasAny(['prototype', 'constructor', '__proto__'])));
+    }
+    function validItemMap(m) {
+      return m is map && m.size() <= 5000
+        && !m.keys().hasAny(['prototype', 'constructor', '__proto__']);
+    }
+    function validPortSettings(p) {
+      return (!('code' in p) || text(p.code, 0, 512))
+        && (!('folder' in p) || text(p.folder, 0, 256))
+        && (!('marketGroup' in p) || text(p.marketGroup, 0, 100))
+        && (!('incoterm' in p) || text(p.incoterm, 0, 100))
+        && (!('containerType' in p) || text(p.containerType, 0, 128))
+        && (!('note' in p) || text(p.note, 0, 8192))
+        && (!('roundMode' in p) || text(p.roundMode, 0, 32) || inRange(p.roundMode, 0, 1000000))
+        && (!('sellRate' in p) || inRange(p.sellRate, 0, 1000000000))
+        && (!('buyRate' in p) || inRange(p.buyRate, 0, 1000000000))
+        && (!('invoicePct' in p) || inRange(p.invoicePct, 0, 100))
+        && (!('invoiceFeePct' in p) || inRange(p.invoiceFeePct, 0, 100))
+        && (!('orderIdx' in p) || inRange(p.orderIdx, 0, 9007199254740991))
+        && (!('payloadKg' in p) || inRange(p.payloadKg, 1, 200000))
+        && (!('densityKg' in p) || inRange(p.densityKg, 0.001, 500));
+    }
+    function validPortBody(p) {
+      return p.keys().hasOnly([
+          'id', 'name', 'code', 'folder', 'incoterm', 'containerType', 'fees',
+          'overrides', 'itemIds', 'roundMode', 'sellRate', 'buyRate', 'invoicePct',
+          'invoiceFeePct', 'marketGroup', 'note', 'clientId', 'updatedAt', 'orderIdx',
+          'isDeleted', 'deletedAt', 'payloadKg', 'densityKg', 'extraItems', 'quoteSpecs',
+          'locked', 'vcRev', 'vcLast', 'vcHistory'
+        ])
+        && p.isDeleted == false && p.deletedAt == null && p.locked == false
+        && p.fees is list && p.fees.size() <= 256
+        && validIds(p.itemIds) && validItemMap(p.overrides)
+        && validItemMap(p.extraItems) && validItemMap(p.quoteSpecs)
+        && validPortSettings(p);
+    }
+    function isValidPort(id, p) {
+      return safeId(id) && p.id == id && text(p.name, 1, 512)
+        && text(p.get('clientId', ''), 0, 256)
+        && inRange(p.get('updatedAt', 0), 0, 4102444800000)
+        && p.vcRev is int && p.vcRev > 0 && p.vcRev <= 9007199254740991
+        && p.vcHistory is list && p.vcHistory.size() <= 30 && isValidLast(p.vcLast);
+    }
+    function active(p) {
+      return p.get('isDeleted', false) == false && p.get('deletedAt', null) == null;
+    }
+    function trashed(p) {
+      return p.get('isDeleted', false) == true && inRange(p.deletedAt, 1, 4102444800000);
+    }
+    function sameListing(a, b) {
+      return a.name == b.name && a.get('code', '') == b.get('code', '')
+        && a.get('marketGroup', '') == b.get('marketGroup', '')
+        && a.get('folder', '') == b.get('folder', '')
+        && a.get('incoterm', '') == b.get('incoterm', '')
+        && a.get('deletedAt', null) == b.get('deletedAt', null)
+        && a.get('orderIdx', 0) == b.get('orderIdx', 0);
+    }
+    // The directory validates the resulting entry against getAfter(port).
+    // Ordinary price edits never evaluate this cross-document lookup.
+    function directoryChanged(id, removed) {
+      let index = getAfter(/databases/$(database)/documents/vinhcuu_meta/portIndex).data;
+      return index.changedId == id && index.savedAt == request.time
+        && isOwner(index.actor) && ((id in index.entries) != removed);
+    }
+    function isValidLockChange(old, p) {
+      return active(old)
+        && p.diff(old).affectedKeys().hasOnly(['locked', 'vcRev', 'vcLast',
+                                                'vcHistory', 'updatedAt', 'clientId'])
+        && ((p.vcLast.action == 'lock' && old.get('locked', false) == false && p.locked == true)
+          || (p.vcLast.action == 'unlock' && old.get('locked', false) == true && p.locked == false));
+    }
+    function isValidTrashChange(id, old, p) {
+      return old.get('locked', false) == false
+        && p.diff(old).affectedKeys().hasOnly(['isDeleted', 'deletedAt', 'vcRev',
+                                                'vcLast', 'vcHistory', 'updatedAt', 'clientId'])
+        && ((p.vcLast.action == 'trash' && active(old) && trashed(p))
+          || (p.vcLast.action == 'untrash' && trashed(old) && p.isDeleted == false && p.deletedAt == null))
+        && directoryChanged(id, false);
+    }
+    function isValidPortUpdate(id, old, p) {
+      return isValidPort(id, p) && old.id == id
+        && p.vcRev == old.get('vcRev', 0) + 1 && isValidHistory(old, p)
+        && (p.vcLast.action in ['lock', 'unlock']
+          ? isValidLockChange(old, p)
+          : (p.vcLast.action in ['trash', 'untrash']
+            ? isValidTrashChange(id, old, p)
+            : (p.vcLast.action in ['edit', 'sync', 'restore']
+              && active(old) && old.get('locked', false) == false && validPortBody(p)
+              && (sameListing(old, p) || directoryChanged(id, false)))));
+    }
+    match /vinhcuu_ports/{portId} {
+      allow get: if isTeamMember();
+      // Only the explicit full export should page through these documents.
+      allow list: if isTeamMember() && boundedPage(150);
+      allow create: if isTeamMember() && isValidPort(portId, request.resource.data)
+        && validPortBody(request.resource.data) && request.resource.data.vcRev == 1
+        && request.resource.data.vcHistory == []
+        && request.resource.data.vcLast.action in ['create', 'clone', 'merge']
+        && directoryChanged(portId, false);
+      allow update: if isTeamMember() && isValidPortUpdate(portId, resource.data, request.resource.data);
+      allow delete: if isTeamMember() && resource.data.id == portId && trashed(resource.data)
+        && resource.data.get('locked', false) == false && directoryChanged(portId, true);
+    }
+
+    function matchesPort(id, entry) {
+      let p = getAfter(/databases/$(database)/documents/vinhcuu_ports/$(id)).data;
+      return entry is map && entry.keys().hasOnly(['id', 'name', 'code', 'marketGroup',
+               'folder', 'incoterm', 'deletedAt', 'orderIdx'])
+        && entry.keys().size() == 8 && entry.id == id && p.id == id
+        && p.vcLast.at == request.time && isOwner(p.vcLast.uid) && sameListing(entry, p);
+    }
+    function removedPort(id) {
+      return exists(/databases/$(database)/documents/vinhcuu_ports/$(id))
+        && !existsAfter(/databases/$(database)/documents/vinhcuu_ports/$(id));
+    }
+    function isValidFolders(folders) {
+      return folders is list && folders.size() <= 2000
+        && (folders.size() == 0 || (folders.toSet().size() == folders.size()
+          && folders.join('\n').split('\\n') == folders
+          && folders.join('\n').matches('^[^\\r\\n]{1,256}(\\n[^\\r\\n]{1,256})*$')));
+    }
+    function isValidDirectory(old, d) {
+      let id = d.changedId;
+      let changes = d.entries.diff(old.entries).affectedKeys();
+      return d.keys().hasOnly(['entries', 'folders', 'version', 'changedId', 'actor', 'savedAt'])
+        && d.entries is map && d.entries.size() <= 10000
+        && d.version is int && d.version == old.version + 1
+        && isOwner(d.actor) && d.savedAt == request.time
+        && (id == ''
+          ? (changes.size() == 0 && d.folders != old.folders && isValidFolders(d.folders))
+          : (safeId(id) && changes.size() == 1 && changes.hasOnly([id])
+            && d.folders == old.folders
+            && (id in d.entries ? matchesPort(id, d.entries[id]) : removedPort(id))));
+    }
+    match /vinhcuu_meta/{docId} {
+      allow get: if isTeamMember() && docId in ['catalog', 'quoteSpecs', 'portIndex'];
+      allow update: if docId == 'portIndex' && isTeamMember()
+        && isValidDirectory(resource.data, request.resource.data);
+    }
+
+    function isValidFeedback(f) {
+      return f.keys().hasOnly(['uid', 'username', 'portId', 'portName', 'itemId',
+                               'itemName', 'text', 'createdAt', 'done'])
+        && text(f.uid, 1, 128) && f.username in ['admin', 'user1', 'user2', 'user3']
+        && (f.portId == '' || safeId(f.portId)) && (f.itemId == '' || safeItemId(f.itemId))
+        && text(f.portName, 0, 512) && text(f.itemName, 0, 512)
+        && text(f.text, 1, 4000) && f.createdAt is timestamp && f.done is bool;
+    }
+    match /vinhcuu_feedback/{feedbackId} {
+      allow create: if isTeamMember() && safeId(feedbackId) && uidUnchanged()
+        && isValidFeedback(request.resource.data)
+        && request.resource.data.username == request.auth.token.vcName
+        && request.resource.data.createdAt == request.time && request.resource.data.done == false;
+      allow get: if isAdmin();
+      allow list: if isAdmin() && boundedPage(50);
+      allow update: if isAdmin() && isValidFeedback(request.resource.data) && uidNotModified()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['done'])
+        && request.resource.data.done != resource.data.done;
+    }
+    match /{other=**} {
+      allow read, write: if false;
+    }
+  }
+}

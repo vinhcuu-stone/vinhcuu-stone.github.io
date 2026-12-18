@@ -1450,7 +1450,13 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
 }
 </style>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<link rel="stylesheet" href="features.css">
+<script src="pricing-data.js"></script>
+<script src="packing-inline.js"></script>
+<script src="security.js"></script>
+<script src="features.js"></script>
 </head>
 <body>
 
@@ -2755,7 +2761,11 @@ function saveState(skipCloud) {
   openAppDatabase()
     .then(db => writeLocalRecord(db, 'appState', clone(state)))
     .catch(() => showToast('Không lưu được dữ liệu trên máy này. Hãy kiểm tra dung lượng trình duyệt.'));
-  if (!skipCloud && typeof scheduleCloudSync === 'function') scheduleCloudSync();
+  if (!skipCloud && typeof VCSecurity !== 'undefined' && VCSecurity.user()) {
+    VCSecurity.markDirty(activePortId);
+  } else if (!skipCloud && typeof scheduleCloudSync === 'function') {
+    scheduleCloudSync();
+  }
 }
 
 async function restoreStateFromIndexedDb() {
@@ -2990,6 +3000,26 @@ function renderAll() {
   renderItemsTable();
   renderInspector();
   updateNavBadges();
+  if (typeof VCFeatures !== 'undefined') {
+    VCFeatures.render();
+    VCFeatures.refreshFilters();
+  }
+  if (typeof VCSecurity !== 'undefined') {
+    VCSecurity.renderBar();
+    const cur = getActivePort();
+    if (VCSecurity.user() && cur && !renderAll._loadedPorts?.has(cur.id)) {
+      renderAll._loadedPorts = renderAll._loadedPorts || new Set();
+      renderAll._loadedPorts.add(cur.id);
+      VCSecurity.loadPort(cur.id).then(remote => {
+        if (remote) {
+          const idx = state.ports.findIndex(p => p.id === cur.id);
+          if (idx >= 0) state.ports[idx] = { ...state.ports[idx], ...remote };
+          saveState(true);
+          renderAll();
+        }
+      }).catch(() => {});
+    }
+  }
 }
 
 function updateNavBadges() {
@@ -3748,7 +3778,61 @@ function renderInspector() {
     <div style="margin-top:8px; font-size:12px; color:var(--text-muted); line-height:1.5;">
       • Tỷ giá bán: <strong>${fmtInt(p.sellRate)}</strong> · Tỷ giá mua: <strong>${fmtInt(p.buyRate)}</strong>
     </div>
+    ${renderInlinePackingSection(p, item, e)}
   `;
+  bindInlinePackingEvents(p, item);
+}
+
+function renderInlinePackingSection(port, item, eff) {
+  if (typeof VCInline === 'undefined') return '';
+  const m = VCInline.metrics(port, { ...item, ...eff, ov: port.overrides?.[item.id] });
+  const sug = VCInline.suggest(port, { ...item, ...eff, ov: port.overrides?.[item.id] });
+  const overBadge = m.over
+    ? `<span style="color:#dc2626;font-weight:700;">Vượt trần tải (${fmtInt(Math.ceil(m.kg))} / ${fmtInt(m.limit)} kg)</span>`
+    : (m.limit ? `<span style="color:#047857;font-weight:600;">Đạt tải (${fmtInt(Math.ceil(m.kg || 0))} / ${fmtInt(m.limit)} kg)</span>` : '<span>Chưa đặt trần tải</span>');
+  const sugHtml = sug
+    ? `<div style="margin-top:6px;">Đề xuất tối ưu (1 mã/cont): <strong>${sug.crates} kiện</strong> × ${sug.piecesPerCrate} viên/kiện = <strong>${fmtQty(sug.qty)} ${escHtml(eff.unit)}</strong> (${fmtInt(Math.ceil(sug.kg))} kg)
+       <button type="button" class="btn btn-sm" id="vcApplyInlinePack" style="margin-left:6px;">Áp dụng</button></div>`
+    : `<div style="margin-top:6px;color:var(--text-muted);">Không cần điều chỉnh hoặc chưa đủ kích thước để đề xuất.</div>`;
+  return `
+    <div id="vcInlinePacking" style="margin-top:12px;padding:10px;border:1px solid var(--border-strong);border-radius:10px;background:var(--surface-alt);font-size:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+        <strong>Đóng thùng Container (1 mã / cont)</strong>
+        ${overBadge}
+      </div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+        <label>Trần tải (kg/cont): <input id="vcInlinePayloadKg" type="number" min="1" step="100" value="${escAttr(port.payloadKg || '')}" placeholder="vd 20000" style="width:92px;"></label>
+        <label>Hệ số (kg/m²/cm): <input id="vcInlineDensityKg" type="number" min="1" step="0.5" value="${escAttr(port.densityKg || 26)}" style="width:72px;"></label>
+      </div>
+      ${sugHtml}
+    </div>`;
+}
+
+function bindInlinePackingEvents(port, item) {
+  const payEl = document.getElementById('vcInlinePayloadKg');
+  const denEl = document.getElementById('vcInlineDensityKg');
+  const applyEl = document.getElementById('vcApplyInlinePack');
+  if (payEl) payEl.onchange = () => {
+    const v = Number(payEl.value);
+    port.payloadKg = Number.isFinite(v) && v > 0 ? v : undefined;
+    saveState();
+    renderAll();
+  };
+  if (denEl) denEl.onchange = () => {
+    const v = Number(denEl.value);
+    if (Number.isFinite(v) && v > 0) { port.densityKg = v; saveState(); renderAll(); }
+  };
+  if (applyEl && typeof VCInline !== 'undefined') {
+    applyEl.onclick = () => {
+      const ov = port.overrides?.[item.id] || {};
+      const sug = VCInline.suggest(port, { ...item, ...ov, ov });
+      if (!sug) return;
+      port.overrides[item.id] = { ...ov, qty: sug.qty, crates: sug.crates, packing: { ...(ov.packing || {}), ...sug.packing } };
+      saveState();
+      renderAll();
+      showToast('Đã áp dụng đề xuất đóng thùng (chờ Lưu lên Cloud).');
+    };
+  }
 }
 
 function resetInspectorPackSpec(itemId) {
@@ -8875,151 +8959,45 @@ async function pullAllFromCloud(notify) {
   }
 }
 function initFirebaseCloudSync() {
-  if (!isCloudSyncEnabled()) {
-    clearTimeout(cloudReconnectTimer);
-    cloudReconnectTimer = null;
-    setCloudBadge('off', 'Cloud: Tắt (Local)');
-    return;
-  }
-  if (cloudQuotaPauseUntil() > Date.now()) {
-    const mins = Math.max(1, Math.ceil((cloudQuotaPauseUntil() - Date.now()) / 60000));
-    setCloudErrorDetails(`Firebase đã báo RESOURCE_EXHAUSTED. Dữ liệu vẫn lưu trên máy; tự kết nối sẽ thử lại sau khoảng ${mins} phút. Hãy xuất riêng từng cảng mới ra JSON, hoặc bấm “Thử đồng bộ lại” sau khi hạn mức hồi.`);
-    setCloudBadge('error', 'Cloud: Đang chờ quota hồi');
-    scheduleCloudReconnect();
-    return;
-  }
-  if (typeof firebase === 'undefined' || !firebase.firestore) {
-    setCloudErrorDetails('Thư viện Firebase chưa tải được. Sẽ tự kết nối lại khi có mạng.');
-    setCloudBadge('error', 'Cloud: Đang chờ Firebase');
-    scheduleCloudReconnect();
-    return;
-  }
-  try {
-    if (!firebase.apps || !firebase.apps.length) {
-      firebase.initializeApp(FIREBASE_CONFIG);
-    }
-    cloudDb = firebase.firestore();
-    clearTimeout(cloudReconnectTimer);
-    cloudReconnectTimer = null;
-    stopCloudListeners();
-    setCloudBadge('syncing', 'Cloud: Đang nối...');
-
-    cloudUnsubCatalog = cloudDb.collection('vinhcuu_meta').doc('catalog').onSnapshot(doc => {
-      if (!doc.exists || doc.metadata.hasPendingWrites) return;
-      const data = doc.data();
-      if (!data || !Array.isArray(data.items)) return;
-      if (data.clientId === CLOUD_CLIENT_ID) { rememberCloudCatalog(data); return; }
-      if (cloudPushRunning) { cloudRemoteRefreshPending = true; return; }
-      const wasLoaded = cloudHasLoadedCatalog;
-      const localItems = state.items;
-      if (wasLoaded && cloudLocalDirty) { cloudRemoteRefreshPending = true; pushAllToCloud(false); return; }
-      rememberCloudCatalog(data);
-      if (!wasLoaded) {
-        const remoteIds = new Set(data.items.map(item => item.id));
-        const localIsNewer = Number(state._localItemsModifiedAt || 0) > Number(data.updatedAt || 0);
-        const chosen = localIsNewer ? localItems : data.items;
-        const chosenIds = new Set(chosen.map(item => item.id));
-        const additions = (localIsNewer ? data.items : localItems).filter(item => !chosenIds.has(item.id));
-        const localOnly = additions.filter(item => !remoteIds.has(item.id));
-        state.items = [...chosen, ...additions];
-        if (localOnly.length) scheduleCloudSync();
-        if (localIsNewer) scheduleCloudSync();
-      } else {
-        state.items = data.items;
+  if (typeof VCFeatures !== 'undefined') VCFeatures.init();
+  if (typeof VCSecurity === 'undefined') return;
+  VCSecurity.mountUI();
+  VCSecurity.onAuthenticated = async () => {
+    try {
+      const initial = await VCSecurity.loadInitialFromCloud();
+      if (initial?.catalog?.items) state.items = initial.catalog.items;
+      if (initial?.quoteSpecs?.specs) saveQuoteItemSpecs(initial.quoteSpecs.specs, true);
+      if (initial?.portIndex?.entries) {
+        const entries = Object.values(initial.portIndex.entries).sort((a, b) => (a.orderIdx ?? 0) - (b.orderIdx ?? 0));
+        if (entries.length) {
+          const byId = new Map(state.ports.map(p => [p.id, p]));
+          state.ports = entries.filter(e => !e.deletedAt).map(e => ({ ...(byId.get(e.id) || { fees: [], overrides: {}, itemIds: [] }), ...e }));
+          if (!state.ports.some(p => p.id === activePortId)) activePortId = state.ports[0]?.id || activePortId;
+        }
+      }
+      renderAll._loadedPorts = new Set();
+      const cur = getActivePort();
+      if (cur) {
+        const remote = await VCSecurity.loadPort(cur.id, true);
+        if (remote) {
+          renderAll._loadedPorts.add(cur.id);
+          const idx = state.ports.findIndex(p => p.id === cur.id);
+          if (idx >= 0) state.ports[idx] = { ...state.ports[idx], ...remote };
+        }
       }
       state = normalizeState(state);
       saveState(true);
-      safeRenderFromCloud();
-    }, err => {
-      handleCloudListenerError(err, 'Lỗi đọc danh mục:', 'Cloud: Lỗi đọc danh mục');
-    });
-
-    cloudUnsubSpecs = cloudDb.collection('vinhcuu_meta').doc('quoteSpecs').onSnapshot(doc => {
-      if (!doc.exists || doc.metadata.hasPendingWrites) return;
-      const data = doc.data();
-      if (!data || !data.specs) return;
-      if (data.clientId === CLOUD_CLIENT_ID) { rememberCloudSpecs(data); return; }
-      if (cloudPushRunning) { cloudRemoteRefreshPending = true; return; }
-      const wasLoaded = cloudHasLoadedSpecs;
-      const localSpecs = loadQuoteItemSpecs();
-      if (wasLoaded && cloudLocalDirty) { cloudRemoteRefreshPending = true; pushAllToCloud(false); return; }
-      rememberCloudSpecs(data);
-      let localSpecsAreNewer = false;
-      try { localSpecsAreNewer = Number(localStorage.getItem(QUOTE_ITEM_SPECS_MODIFIED_KEY) || 0) > Number(data.updatedAt || 0); } catch (e) {}
-      const mergedSpecs = wasLoaded ? data.specs : (localSpecsAreNewer ? { ...data.specs, ...localSpecs } : { ...localSpecs, ...data.specs });
-      const hasLocalOnly = !wasLoaded && (localSpecsAreNewer || Object.keys(localSpecs).some(key => !(key in data.specs)));
-      saveQuoteItemSpecs(mergedSpecs, true);
-      if (hasLocalOnly) scheduleCloudSync();
-      safeRenderFromCloud();
-    }, err => {
-      handleCloudListenerError(err, 'Lỗi đọc thông số báo giá:', 'Cloud: Lỗi đọc báo giá');
-    });
-
-    cloudUnsubPorts = cloudDb.collection('vinhcuu_ports').onSnapshot(snap => {
-      if (snap.metadata.hasPendingWrites) return;
-      if (snap.metadata.fromCache) return;
-      cloudHasInitialServerSnapshot = true;
-      cloudReconnectAttempt = 0;
-      try { localStorage.removeItem(CLOUD_QUOTA_PAUSE_KEY); } catch (e) {}
-      cloudInitialChecked = true;
-      if (cloudServerSnapshotTimer) { clearTimeout(cloudServerSnapshotTimer); cloudServerSnapshotTimer = null; }
-      if (snap.empty) {
-        rememberCloudPorts([]);
-        pushAllToCloud(false);
-        return;
-      }
-      if (cloudPushRunning || cloudIsBootstrapping) {
-        cloudRemoteRefreshPending = true;
-        return;
-      }
-      const wasLoaded = cloudHasLoadedPorts;
-      const localPorts = [...state.ports, ...(state.deletedPorts || [])];
-      const localPortsById = new Map(localPorts.map(port => [port.id, port]));
-      const remotePorts = snap.docs.map(d => d.data()).sort((a, b) => (a.orderIdx ?? 999) - (b.orderIdx ?? 999));
-      if (wasLoaded && cloudLocalDirty) {
-        cloudRemoteRefreshPending = true;
-        pushAllToCloud(false);
-        return;
-      }
-      rememberCloudPorts(snap.docs);
-      if (!snap.empty && remotePorts.every(p => p.clientId === CLOUD_CLIENT_ID)) {
-        setCloudBadge('live', 'Cloud: Realtime');
-      }
-      if (!snap.empty) {
-        const remoteIds = new Set(remotePorts.map(p => p.id));
-        let localChangesToPush = false;
-        const chosen = remotePorts.map(remote => {
-          const local = localPortsById.get(remote.id);
-          if (local && Number(local._localModifiedAt || 0) > Number(remote.updatedAt || 0)) {
-            localChangesToPush = true;
-            return local;
-          }
-          return remote;
-        });
-        const chosenIds = new Set(chosen.map(p => p.id));
-        const additions = !wasLoaded ? localPorts.filter(p => !remoteIds.has(p.id) && !chosenIds.has(p.id)) : [];
-        const combined = [...chosen, ...additions];
-        state.ports = combined.filter(p => !p.isDeleted && !p.deletedAt);
-        state.deletedPorts = combined.filter(p => p.isDeleted || p.deletedAt);
-        state = normalizeState(state);
-        if (!state.ports.some(p => p.id === activePortId)) activePortId = state.ports[0]?.id || 'busan';
-        saveState(true);
-        if (additions.length || localChangesToPush) scheduleCloudSync();
-        safeRenderFromCloud();
-      }
-      setCloudBadge(cloudLocalDirty ? 'syncing' : 'live', cloudLocalDirty ? 'Cloud: Có thay đổi chờ lưu...' : 'Cloud: Realtime');
-      if (cloudPushRequested || cloudLocalDirty) pushAllToCloud(false);
-    }, err => {
-      if (cloudServerSnapshotTimer) { clearTimeout(cloudServerSnapshotTimer); cloudServerSnapshotTimer = null; }
-      cloudHasInitialServerSnapshot = false;
-      handleCloudListenerError(err, 'Lỗi đọc danh sách cảng:', 'Cloud: Lỗi đọc dữ liệu');
-    });
-  } catch (e) {
-    if (isCloudQuotaError(e)) { enterCloudQuotaPause(e, 'Không khởi tạo được kết nối Firestore.'); return; }
-    setCloudErrorDetails(`Không khởi tạo được Firebase: ${e?.code || ''} ${e?.message || e}`);
-    setCloudBadge('error', 'Cloud: Lỗi khởi tạo');
-    scheduleCloudReconnect();
-  }
+      renderAll();
+      setCloudBadge('live', 'Cloud: Sẵn sàng');
+    } catch (e) {
+      setCloudBadge('error', 'Cloud: Lỗi tải');
+      showToast('Lỗi tải dữ liệu Cloud: ' + (e?.message || e));
+    }
+  };
+  VCSecurity.ensureInit().then(() => {
+    const curUser = firebase.auth().currentUser;
+    if (!curUser) VCSecurity.showLogin(true);
+  }).catch(() => VCSecurity.showLogin(true));
 }
 
 if (typeof window !== 'undefined') {

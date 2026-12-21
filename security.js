@@ -344,9 +344,23 @@
 
   function markDirty(portId) {
     const port=globalThis.getActivePort?.();
-    if(!portId || port?.id!==portId || !sessionUser)return;
+    if(!portId || port?.id!==portId || !sessionUser || portId==='vc-waiting')return;
+    if(portIndex?.entries?.[portId] && !portCache.has(portId)){globalThis.showToast?.('Chờ cảng tải xong trước khi lưu.');return;}
     dirtyPorts.add(portId);
-    pendingSaves.set(portId,copy(port));
+    const draft=copy(port);
+    if(typeof state!=='undefined'){
+      const known=portCache.get(portId)?.itemIds || [];
+      const additions=(draft.itemIds||[]).filter(id=>!known.includes(id));
+      draft.extraItems={...draft.extraItems};
+      for(const id of additions){
+        const item=state.items.find(entry=>entry.id===id);
+        if(item)draft.extraItems[id]=copy(item);
+      }
+      if(typeof loadQuoteItemSpecs==='function'){
+        draft.quoteSpecs=Object.fromEntries(Object.entries(loadQuoteItemSpecs()).filter(([key])=>key.startsWith(portId+'::')).map(([key,value])=>[key.slice(portId.length+2),value]));
+      }
+    }
+    pendingSaves.set(portId,draft);
     scheduleSave(portId);
     renderBar();
   }
@@ -458,8 +472,8 @@
       errEl.textContent = '';
       try {
         await signIn($('vcLoginUser').value, $('vcLoginPass').value);
-        showLogin(false);
         if (typeof api.onAuthenticated === 'function') await api.onAuthenticated(sessionUser);
+        showLogin(false);
       } catch (err) {
         errEl.textContent = err?.message || 'Đăng nhập thất bại.';
       }

@@ -10,7 +10,7 @@
     'overrides', 'itemIds', 'roundMode', 'sellRate', 'buyRate', 'invoicePct',
     'invoiceFeePct', 'marketGroup', 'note', 'clientId', 'updatedAt', 'orderIdx',
     'isDeleted', 'deletedAt', 'payloadKg', 'densityKg', 'extraItems', 'quoteSpecs',
-    'locked', 'vcRev', 'vcLast', 'vcHistory'
+    'locked', 'vcRev', 'vcLast', 'vcHistory', 'vcCheckpointSlot', 'vcCheckpointId'
   ];
   const LISTING_KEYS = ['id', 'name', 'code', 'marketGroup', 'folder', 'incoterm', 'deletedAt', 'orderIdx'];
 
@@ -219,6 +219,23 @@
     const batch = db.batch();
     const portRef = db.collection('vinhcuu_ports').doc(port.id);
     const needIdx = !cached || !sameListing(cached, payload) || action === 'create' || action === 'clone';
+    const now=Date.now();
+    const slot=Math.floor(now/300000);
+    const checkpoint=!!cached && slot>(cached.vcCheckpointSlot ?? -1);
+    if(cached){
+      delete payload.vcCheckpointSlot;
+      delete payload.vcCheckpointId;
+      if(cached.vcCheckpointSlot!==undefined)payload.vcCheckpointSlot=cached.vcCheckpointSlot;
+      if(cached.vcCheckpointId!==undefined)payload.vcCheckpointId=cached.vcCheckpointId;
+    }
+    if(!cached){delete payload.vcCheckpointSlot;delete payload.vcCheckpointId;}
+    if(checkpoint){
+      payload.vcCheckpointSlot=slot;
+      payload.vcCheckpointId=String(slot%7);
+      batch.set(portRef.collection('privateVersions').doc(payload.vcCheckpointId),{
+        at:firebase.firestore.FieldValue.serverTimestamp(),slot,snapshot:cached
+      });
+    }
     if (!cached) {
       payload.vcRev = 1;
       payload.vcHistory = [];
@@ -227,7 +244,7 @@
     } else {
       batch.set(portRef, payload);
     }
-    let writes = 1;
+    let writes = 1 + Number(checkpoint);
     if (needIdx && portIndex) {
       const nextEntries = { ...(portIndex.entries || {}), [port.id]: listingOf(payload) };
       const idxRef = db.collection('vinhcuu_meta').doc('portIndex');
@@ -538,9 +555,53 @@
       };
     };
 
-    $('vcBtnRestorePort').onclick = () => {
-      if (sessionUser?.role !== 'admin') return;
-      openModal('Phiên bản 30 phút', '<p>Chưa kết nối kho lịch sử riêng dành cho quản trị viên.</p>');
+    $('vcBtnRestorePort').onclick = async () => {
+      if(sessionUser?.role!=='admin')return;
+      const id=globalThis.getActivePort?.()?.id;
+      if(!id)return;
+      try{
+        const current=await loadPort(id,true);
+        if(!current)return;
+        const cutoff=new Date(Date.now()-30*60000);
+        const versions=await db.collection('vinhcuu_ports').doc(id).collection('privateVersions')
+          .where('at','>=',cutoff).orderBy('at','desc').limit(7).get({source:'server'});
+        trackUsage(Math.max(1,versions.size),0);
+        openModal('Phiên bản 30 phút · '+current.name,'<ul id="vcPrivateVersions"></ul>');
+        const list=$('vcPrivateVersions');
+        if(versions.empty)list.textContent='Chưa có bản sao của cảng trong 30 phút qua.';
+        for(const version of versions.docs){
+          const entry=version.data();
+          const row=document.createElement('li');
+          const summary=document.createElement('p');
+          const diff=diffPort(current,entry.snapshot);
+          summary.textContent=entry.at.toDate().toLocaleString('vi-VN')+' · '+(diff.join(' · ')||'Xem lại bản lưu');
+          const button=document.createElement('button');
+          button.type='button';
+          button.textContent='Khôi phục phiên bản';
+          button.onclick=async()=>{
+            if(sessionUser?.role!=='admin'||dirtyPorts.has(id))return;
+            if(Date.now()-entry.at.toMillis()>=30*60000){alert('Phiên bản đã hết hạn.');return;}
+            if(!confirm('Khôi phục cảng '+current.name+' về phiên bản đã chọn?'))return;
+            button.disabled=true;
+            try{
+              const latest=await loadPort(id,true);
+              if(!latest||(latest.vcRev||0)!==(current.vcRev||0))throw new Error('Cảng vừa được cập nhật. Hãy mở lại lịch sử.');
+              const saved=await savePort({...entry.snapshot,id,locked:false,isDeleted:false,deletedAt:null},'restore',{versionId:version.id});
+              const active=globalThis.getActivePort?.();
+              if(active?.id===id){
+                for(const key of Object.keys(active))delete active[key];
+                Object.assign(active,saved);
+                globalThis.renderAll?.();
+              }
+              $('vcSecModal').close();
+              globalThis.showToast?.('Đã khôi phục phiên bản.');
+            }catch(error){alert(error.message);}
+            finally{button.disabled=false;}
+          };
+          row.append(summary,button);
+          list.append(row);
+        }
+      }catch(error){alert(error.message);}
     };
 
     $('vcBtnAdmin').onclick = async () => {

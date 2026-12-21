@@ -98,7 +98,7 @@ service cloud.firestore {
           'overrides', 'itemIds', 'roundMode', 'sellRate', 'buyRate', 'invoicePct',
           'invoiceFeePct', 'marketGroup', 'note', 'clientId', 'updatedAt', 'orderIdx',
           'isDeleted', 'deletedAt', 'payloadKg', 'densityKg', 'extraItems', 'quoteSpecs',
-          'locked', 'vcRev', 'vcLast', 'vcHistory'
+          'locked', 'vcRev', 'vcLast', 'vcHistory', 'vcCheckpointSlot', 'vcCheckpointId'
         ])
         && p.isDeleted == false && p.deletedAt == null && p.locked == false
         && p.fees is list && p.fees.size() <= 256
@@ -158,8 +158,35 @@ service cloud.firestore {
             ? isValidTrashChange(id, old, p)
             : ((p.vcLast.action in ['edit', 'sync'] || (p.vcLast.action == 'restore' && isAdmin()))
               && active(old) && old.get('locked', false) == false && validPortBody(p)
-              && (sameListing(old, p) || directoryChanged(id, false)))));
+              && (!p.diff(old).affectedKeys().hasAny(['name','code','marketGroup','folder','incoterm','deletedAt','orderIdx']) || directoryChanged(id, false)))));
     }
+    function checkpointValid(id, before, after) {
+      let slot = after.get('vcCheckpointSlot', -1);
+      let version = after.get('vcCheckpointId', '');
+      return (slot == before.get('vcCheckpointSlot', -1) && version == before.get('vcCheckpointId', ''))
+        || (slot is int && slot > before.get('vcCheckpointSlot', -1)
+          && slot * 300000 <= request.time.toMillis() + 10000
+          && (slot + 1) * 300000 > request.time.toMillis() - 10000
+          && version.matches('^[0-6]$') && int(version) == slot % 7
+          && getAfter(/databases/$(database)/documents/vinhcuu_ports/$(id)/privateVersions/$(version)).data.at == request.time);
+    }
+    match /vinhcuu_ports/{id}/privateVersions/{version} {
+      function validCheckpoint() {
+        let before = get(/databases/$(database)/documents/vinhcuu_ports/$(id)).data;
+        let after = getAfter(/databases/$(database)/documents/vinhcuu_ports/$(id)).data;
+        let data = request.resource.data;
+        return data.keys().hasOnly(['at','slot','snapshot'])
+          && data.at == request.time && data.snapshot == before
+          && data.slot == after.vcCheckpointSlot && version == after.vcCheckpointId
+          && data.slot > before.get('vcCheckpointSlot', -1)
+          && after.vcLast.uid == request.auth.uid && after.vcLast.at == request.time;
+      }
+      allow get: if isAdmin() && resource.data.at > request.time - duration.value(30,'m');
+      allow list: if isAdmin() && boundedPage(7);
+      allow create: if isTeamMember() && validCheckpoint();
+      allow update: if isTeamMember() && request.resource.data.slot > resource.data.slot && validCheckpoint();
+    }
+
     match /vinhcuu_ports/{portId} {
       allow get: if isTeamMember();
       // Only the explicit full export should page through these documents.
@@ -167,9 +194,11 @@ service cloud.firestore {
       allow create: if isTeamMember() && isValidPort(portId, request.resource.data)
         && validPortBody(request.resource.data) && request.resource.data.vcRev == 1
         && request.resource.data.vcHistory == []
+        && !request.resource.data.keys().hasAny(['vcCheckpointSlot','vcCheckpointId'])
         && request.resource.data.vcLast.action in ['create', 'clone', 'merge']
         && directoryChanged(portId, false);
-      allow update: if isTeamMember() && isValidPortUpdate(portId, resource.data, request.resource.data);
+      allow update: if isTeamMember() && checkpointValid(portId, resource.data, request.resource.data)
+        && isValidPortUpdate(portId, resource.data, request.resource.data);
       allow delete: if isTeamMember() && resource.data.id == portId && trashed(resource.data)
         && resource.data.get('locked', false) == false && directoryChanged(portId, true);
     }

@@ -379,23 +379,38 @@ test('members can submit attributed feedback; only admin can read and change don
   await assertFails(deleteDoc(ref));
 });
 
-test('four accounts view a port version from the isolated copy; only admin restores it',async()=>{
- const c=require('../collaboration');
+test('private version captures the original in one atomic batch and only admin can read or restore', async()=>{
  const path=process.env.VC_COPY_JSON;
  const p=path ? {...JSON.parse(readFileSync(path,'utf8')).ports[0],locked:false,extraItems:{},quoteSpecs:{}} : port();
  await seed(p);
- const versions=c.checkpoints(p,Date.now());
- const edited={...p,note:'isolated test only',...change(p),vcVersions:versions};
- await assertSucceeds(setDoc(portRef(client(),p.id),edited));
- const current=await read(portRef(client(),p.id));
- for(const name of ['admin','user1','user2','user3']){
-   const state=await read(portRef(client(name),p.id));
-   assert.deepEqual(state.vcVersions,versions);
-   const target=c.restore(state,versions[0].at,Date.now());
-   if(name!=='admin')await assertFails(setDoc(portRef(client(name),p.id),{...target,...change(current,'restore',name)}));
+ const editor=client(), admin=client('admin');
+ const slot=Math.floor(Date.now()/300000);
+ const patch=change(p);
+ const version=String(slot%7);
+ const target=(db,id=version)=>doc(db,ports,p.id,'privateVersions',id);
+ const edited={...p,...patch,note:'isolated test only',vcCheckpointSlot:slot,vcCheckpointId:version};
+ await assertFails(setDoc(portRef(editor,p.id),edited));
+ const checkpoint=(db,snapshot)=>{
+  const b=writeBatch(db);
+  b.set(portRef(db,p.id),edited);
+  b.set(target(db),{at:serverTimestamp(),slot,snapshot});
+  return b.commit();
+ };
+ await assertFails(checkpoint(editor,{...p,note:'changed preimage'}));
+ await assertSucceeds(checkpoint(editor,p));
+ const versionData=await read(target(admin));
+ assert.deepEqual(versionData.snapshot,p);
+ const current=await read(portRef(admin,p.id));
+ for(const name of ['user1','user2','user3']){
+  const db=client(name);
+  assert.equal((await read(portRef(db,p.id))).note,edited.note);
+  await assertFails(getDoc(target(db)));
+  await assertFails(getDocs(query(collection(db,ports,p.id,'privateVersions'),limit(7))));
+  await assertFails(updateDoc(portRef(db,p.id),{...change(current,'restore',name),note:p.note}));
  }
- const target=c.restore(current,versions[0].at,Date.now());
- await assertSucceeds(setDoc(portRef(client('admin'),p.id),{...target,...change(current,'restore','admin')}));
- assert.deepEqual((await read(portRef(client(),p.id))).overrides,p.overrides);
- assert.throws(()=>c.restore(current,versions[0].at,versions[0].at+1800000));
+ await assertSucceeds(updateDoc(portRef(admin,p.id),{...change(current,'restore','admin'),note:p.note}));
+ assert.equal((await read(portRef(admin,p.id))).note,p.note);
+ await assertFails(deleteDoc(target(admin)));
+ const list=await assertSucceeds(getDocs(query(collection(admin,ports,p.id,'privateVersions'),limit(7))));
+ assert.equal(list.size,1);
 });

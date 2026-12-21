@@ -501,7 +501,9 @@
 
     $('vcBtnChangePass').onclick = () => {
       if (sessionUser?.role !== 'admin') return;
-      openModal('Đổi mật khẩu của bạn', `
+      openModal('Quản lý mật khẩu', `
+        <label for="vcPwAccount">Tài khoản cần đổi</label>
+        <select id="vcPwAccount"><option value="admin">Mật khẩu của tôi</option><option value="user1">user1</option><option value="user2">user2</option><option value="user3">user3</option></select>
         <label style="display:block;font-size:12px;margin:6px 0;">Mật khẩu hiện tại</label>
         <input id="vcOldPw" type="password" style="width:100%;padding:7px;">
         <label style="display:block;font-size:12px;margin:6px 0;">Mật khẩu mới (tối thiểu 6 ký tự)</label>
@@ -514,7 +516,20 @@
           const cred = firebase.auth.EmailAuthProvider.credential(user.email, $('vcOldPw').value);
           await user.reauthenticateWithCredential(cred);
           if (sessionUser?.role !== 'admin') return;
-          await user.updatePassword($('vcNewPw').value);
+          const target = $('vcPwAccount').value;
+          const password = $('vcNewPw').value;
+          if(target==='admin')await user.updatePassword(password);
+          else{
+            const endpoint=globalThis.VC_PASSWORD_RESET_URL;
+            if(!endpoint)throw new Error('Máy chủ quản lý mật khẩu người dùng chưa được kết nối.');
+            const result=await fetch(endpoint,{
+              method:'POST',redirect:'error',cache:'no-store',
+              headers:{'Content-Type':'application/json',Authorization:'Bearer '+await user.getIdToken(true)},
+              body:JSON.stringify({data:{username:target,password}})
+            });
+            const payload=await result.json();
+            if(!result.ok||payload.result?.updated!==true)throw new Error(payload.error?.message||'Máy chủ chưa xác nhận thay đổi.');
+          }
           $('vcSecModal').close();
           globalThis.showToast?.('Đã đổi mật khẩu.');
         } catch (err) {

@@ -215,7 +215,7 @@
     const audit = buildAudit(cached, action, summary);
     const payload = {...buildPortPayload(port), ...audit};
     if (action==='restore' && sessionUser.role!=='admin') throw new Error('Chỉ quản trị viên được khôi phục.');
-    payload.vcVersions=VCCollaboration.checkpoints(cached,Date.now());
+
     const batch = db.batch();
     const portRef = db.collection('vinhcuu_ports').doc(port.id);
     const needIdx = !cached || !sameListing(cached, payload) || action === 'create' || action === 'clone';
@@ -406,7 +406,7 @@
       <button type="button" class="btn btn-sm" id="vcBtnLock">Chốt khóa cảng</button>
       <button type="button" class="btn btn-sm" id="vcBtnHistory">Lịch sử</button>
       <span id="vcOnline" aria-live="polite">Danh sách online chưa kết nối</span>
-<button type="button" class="btn btn-sm" id="vcBtnRestorePort">Phiên bản 30 phút</button>
+<button type="button" class="btn btn-sm" id="vcBtnRestorePort" hidden>Phiên bản 30 phút</button>
       <button type="button" class="btn btn-sm" id="vcBtnFeedback">Góp ý</button>
       <button type="button" class="btn btn-sm" id="vcBtnChangePass" hidden>Đổi mật khẩu</button>
       <button type="button" class="btn btn-sm" id="vcBtnAdmin" hidden>Quản trị</button>
@@ -538,53 +538,9 @@
       };
     };
 
-    $('vcBtnRestorePort').onclick = async () => {
-      const port = globalThis.getActivePort?.();
-      if (!port) return;
-      const current = await loadPort(port.id, true);
-      if (!current) return;
-      const now = Date.now();
-      const versions = (current.vcVersions || []).filter(v=>v.at>now-1800000 && v.at<=now).reverse();
-      openModal('Phiên bản 30 phút · '+current.name, '<div id="vcVersionRows"></div>');
-      const list=$('vcVersionRows');
-      if(!versions.length)list.textContent='Chưa có phiên bản trong 30 phút qua.';
-      for(const version of versions){
-        const row=document.createElement('p');
-        row.textContent=new Date(version.at).toLocaleTimeString('vi-VN')+' · Bản trước lần lưu';
-        const details=document.createElement('details');
-        const summary=document.createElement('summary');
-        summary.textContent='Xem thay đổi';
-        const text=document.createElement('div');
-        const diff=diffPort(current,VCCollaboration.restore(current,version.at,now));
-        text.textContent=diff.length?diff.join(' · '):'Không có khác biệt trong các trường đang so sánh.';
-        details.append(summary,text);
-        row.append(details);
-        if(sessionUser.role==='admin'){
-          const button=document.createElement('button');
-          button.type='button';button.textContent='Xem và khôi phục';
-          button.onclick=async()=>{
-            try{
-              if(dirtyPorts.has(port.id))throw new Error('Cảng đang có thay đổi chưa lưu.');
-              const candidate=VCCollaboration.restore(current,version.at,Date.now());
-              const differences=diffPort(current,candidate);
-              if(!confirm('Khôi phục cảng '+current.name+'?\n'+JSON.stringify(differences).slice(0,2500)))return;
-              const latest=await loadPort(port.id,true);
-              if((latest?.vcRev||0)!==(current.vcRev||0))throw new Error('Cảng vừa thay đổi. Hãy mở lại danh sách phiên bản.');
-              const restored=await savePort(candidate,'restore',{restoredAt:version.at});
-              const active=globalThis.getActivePort?.();
-              if(active?.id===restored.id){
-                for(const key of Object.keys(active))delete active[key];
-                Object.assign(active,restored);
-                globalThis.renderAll?.();
-              }
-              $('vcSecModal').close();
-              globalThis.showToast?.('Đã khôi phục phiên bản cảng.');
-            }catch(error){alert(error.message);}
-          };
-          row.append(' ',button);
-        }
-        list.append(row);
-      }
+    $('vcBtnRestorePort').onclick = () => {
+      if (sessionUser?.role !== 'admin') return;
+      openModal('Phiên bản 30 phút', '<p>Chưa kết nối kho lịch sử riêng dành cho quản trị viên.</p>');
     };
 
     $('vcBtnAdmin').onclick = async () => {
@@ -634,6 +590,7 @@
     $('vcUserBadge').textContent = `${sessionUser.username} (${sessionUser.role === 'admin' ? 'Quản trị' : 'Biên tập'})`;
     $('vcBtnAdmin').hidden = sessionUser.role !== 'admin';
     $('vcBtnChangePass').hidden = sessionUser.role !== 'admin';
+    $('vcBtnRestorePort').hidden = sessionUser.role !== 'admin';
     $('vcUsageBadge').textContent = `Phiên R:${usage.sessionReads} W:${usage.sessionWrites} · Ngày R:${usage.dayReads} W:${usage.dayWrites}`;
     const port = typeof globalThis.getActivePort === 'function' ? globalThis.getActivePort() : null;
     const cached = port ? portCache.get(port.id) : null;

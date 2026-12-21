@@ -98,10 +98,9 @@ service cloud.firestore {
           'overrides', 'itemIds', 'roundMode', 'sellRate', 'buyRate', 'invoicePct',
           'invoiceFeePct', 'marketGroup', 'note', 'clientId', 'updatedAt', 'orderIdx',
           'isDeleted', 'deletedAt', 'payloadKg', 'densityKg', 'extraItems', 'quoteSpecs',
-          'locked', 'vcRev', 'vcLast', 'vcHistory', 'vcVersions'
+          'locked', 'vcRev', 'vcLast', 'vcHistory'
         ])
         && p.isDeleted == false && p.deletedAt == null && p.locked == false
-        && p.get('vcVersions', []) is list && p.get('vcVersions', []).size() <= 7
         && p.fees is list && p.fees.size() <= 256
         && validIds(p.itemIds) && validItemMap(p.overrides)
         && validItemMap(p.extraItems) && validItemMap(p.quoteSpecs)

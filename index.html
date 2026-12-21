@@ -1455,7 +1455,10 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
 <link rel="stylesheet" href="features.css">
 <script src="pricing-data.js"></script>
 <script src="packing-inline.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-database-compat.js"></script>
+<script src="collaboration.js"></script>
 <script src="security.js"></script>
+<script src="cloud-usage.js"></script>
 <script src="features.js"></script>
 </head>
 <body>
@@ -1496,10 +1499,7 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
     </button>
     <input type="file" id="jsonFileInput" accept=".json" style="display:none" onchange="importJsonBackup(event)">
     <input type="file" id="mergeJsonInput" accept=".json" multiple style="display:none" onchange="mergeJsonBackups(event)">
-    <button type="button" onclick="resetToDefault()" title="Khôi phục dữ liệu chuẩn ban đầu">
-      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
-      <span>Khôi phục gốc</span>
-    </button>
+
     <span class="action-divider" aria-hidden="true"></span>
     <select id="excelExportLang" aria-label="Ngôn ngữ xuất Excel" title="Chọn ngôn ngữ khi xuất Excel Tối Ưu / Form Cũ" style="padding:5px 8px; font-size:12px; border-radius:8px; border:1px solid var(--border); background:var(--surface); color:var(--text); font-weight:600; cursor:pointer;">
       <option value="vi">Excel: Tiếng Việt</option>
@@ -2362,6 +2362,12 @@ details.q-details[open] summary { margin-bottom: 10px; color: var(--primary); }
       <div id="cloudLocalSafety" style="font-size:11.5px; margin-top:8px; padding:8px; border-radius:8px; background:#fff7ed; color:#9a3412;">Dữ liệu vẫn được lưu trên trình duyệt này. Nếu Cloud lỗi, hãy tải file sao lưu JSON để giữ thêm một bản an toàn.</div>
       <div id="cloudLastSuccess" style="font-size:11px; color:var(--text-muted); margin-top:6px;"></div>
     </div>
+    <section aria-labelledby="cloudUsageTitle" style="padding:12px;margin:10px 0;border:1px solid var(--border);border-radius:10px;background:var(--surface-alt)">
+      <strong id="cloudUsageTitle">Usage Firestore hôm nay</strong>
+      <div id="cloudUsageMetrics" style="display:flex;gap:20px;flex-wrap:wrap;margin:8px 0"></div>
+      <p id="cloudUsageNotice" role="status" style="font-size:12px;margin:4px 0"></p>
+      <small id="cloudUsageTime"></small>
+    </section>
     <label style="display:flex; align-items:center; gap:8px; font-size:12.5px; font-weight:600; cursor:pointer; margin-bottom:12px;">
       <input type="checkbox" id="cloudSyncEnabledChk" checked onchange="toggleCloudSyncEnabled(this.checked)">
       <span>Bật tự động đồng bộ Realtime giữa mọi người</span>
@@ -8661,6 +8667,7 @@ function rememberCloudSpecs(data) {
   }
 }
 function openCloudSyncModal() {
+  globalThis.VCCloudUsage?.load();
   const chk = document.getElementById('cloudSyncEnabledChk');
   if (chk) chk.checked = isCloudSyncEnabled();
   refreshCloudSafetyStatus();

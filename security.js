@@ -25,8 +25,12 @@
   let portIndex = null;   // { entries, folders, version }
   const portCache = new Map(); // id -> cloud port snapshot
   const dirtyPorts = new Set();
+  const pendingSaves = new Map();
+  const saveTimers = new Map();
+  const busyPorts = new Set();
   const usage = { sessionReads: 0, sessionWrites: 0, day: todayKey(), dayReads: 0, dayWrites: 0 };
   let mounted = false;
+  let stopPresence = null;
 
   function loadUsage() {
     try {
@@ -94,8 +98,8 @@
     out.overrides = out.overrides && typeof out.overrides === 'object' ? out.overrides : {};
     out.extraItems = out.extraItems && typeof out.extraItems === 'object' ? out.extraItems : {};
     out.quoteSpecs = out.quoteSpecs && typeof out.quoteSpecs === 'object' ? out.quoteSpecs : {};
-    out.payloadKg = Number(out.payloadKg) > 0 ? Number(out.payloadKg) : 30000;
-    out.densityKg = Number(out.densityKg) > 0 ? Number(out.densityKg) : 26;
+    if (!(Number(out.payloadKg) > 0)) delete out.payloadKg;
+    if (!(Number(out.densityKg) > 0)) delete out.densityKg;
     out.updatedAt = Date.now();
     out.clientId = globalThis.CLOUD_CLIENT_ID || 'web';
     return out;
@@ -122,7 +126,7 @@
   async function ensureInit() {
     if (auth && db) return;
     if (!firebase.apps || !firebase.apps.length) {
-      firebase.initializeApp(globalThis.FIREBASE_CONFIG);
+      firebase.initializeApp(typeof FIREBASE_CONFIG === 'undefined' ? globalThis.FIREBASE_CONFIG : FIREBASE_CONFIG);
     }
     auth = firebase.auth();
     db = firebase.firestore();
@@ -140,17 +144,34 @@
     const email = toEmail(usernameOrEmail);
     const cred = await auth.signInWithEmailAndPassword(email, password);
     const token = await cred.user.getIdTokenResult(true);
-    const vcName = token.claims.vcName || String(usernameOrEmail).trim().toLowerCase().split('@')[0];
-    const vcRole = token.claims.vcRole || (vcName === 'admin' ? 'admin' : 'editor');
-    if (!ACCOUNTS.includes(vcName)) {
+    const vcName = token.claims.vcName;
+    const vcRole = token.claims.vcRole;
+    if (!ACCOUNTS.includes(vcName) || vcRole !== (vcName === 'admin' ? 'admin' : 'editor')) {
       await auth.signOut();
       throw new Error('Tài khoản chưa được cấp quyền truy cập bảng giá Vinh Cuu.');
     }
     sessionUser = { uid: cred.user.uid, username: vcName, role: vcRole, email: cred.user.email };
+    const summary = document.getElementById('vcOnline');
+    if (summary && globalThis.VC_PRESENCE_URL && firebase.database) {
+      if (stopPresence) await stopPresence().catch(() => {});
+      stopPresence = VCCollaboration.presence(firebase.app().database(globalThis.VC_PRESENCE_URL),sessionUser,users=>{
+        summary.textContent=users ? users.length+' người online' : 'Chưa kết nối danh sách online';
+        for(const user of users||[]){
+          const chip=document.createElement('span');
+          chip.className='vc-pill';
+          chip.style.cssText='background:'+user.color+';color:white;margin-left:6px';
+          chip.textContent=user.name;
+          summary.append(chip);
+        }
+      });
+    }
     return sessionUser;
   }
 
   async function signOut() {
+    if (stopPresence) await stopPresence().catch(() => {});
+    stopPresence = null;
+    if (dirtyPorts.size) throw new Error('Còn thay đổi chưa đồng bộ. Hãy chờ lưu trước khi đăng xuất.');
     if (auth) await auth.signOut();
     sessionUser = null;
     portIndex = null;
@@ -181,7 +202,7 @@
     trackUsage(1, 0);
     if (!snap.exists) return null;
     const data = snap.data();
-    portCache.set(portId, copy(data));
+    portCache.set(portId, data);
     return data;
   }
 
@@ -192,7 +213,9 @@
       throw new Error('Cảng đang bị khóa. Hãy mở khóa trước khi lưu.');
     }
     const audit = buildAudit(cached, action, summary);
-    const payload = buildPortPayload(port, audit);
+    const payload = {...buildPortPayload(port), ...audit};
+    if (action==='restore' && sessionUser.role!=='admin') throw new Error('Chỉ quản trị viên được khôi phục.');
+    payload.vcVersions=VCCollaboration.checkpoints(cached,Date.now());
     const batch = db.batch();
     const portRef = db.collection('vinhcuu_ports').doc(port.id);
     const needIdx = !cached || !sameListing(cached, payload) || action === 'create' || action === 'clone';
@@ -202,7 +225,7 @@
       payload.vcLast.action = ['create', 'clone', 'merge'].includes(action) ? action : 'create';
       batch.set(portRef, payload);
     } else {
-      batch.update(portRef, payload);
+      batch.set(portRef, payload);
     }
     let writes = 1;
     if (needIdx && portIndex) {
@@ -217,11 +240,14 @@
         actor: sessionUser.uid,
         savedAt: firebase.firestore.FieldValue.serverTimestamp()
       });
-      portIndex.entries = nextEntries;
-      portIndex.version = nextVer;
+
       writes += 1;
     }
     await batch.commit();
+    if (needIdx && portIndex) {
+      portIndex.entries = {...portIndex.entries, [port.id]:listingOf(payload)};
+      portIndex.version++;
+    }
     trackUsage(0, writes);
     const fresh = await loadPort(port.id, true);
     dirtyPorts.delete(port.id);
@@ -300,8 +326,34 @@
   }
 
   function markDirty(portId) {
-    if (portId) dirtyPorts.add(portId);
+    const port=globalThis.getActivePort?.();
+    if(!portId || port?.id!==portId || !sessionUser)return;
+    dirtyPorts.add(portId);
+    pendingSaves.set(portId,copy(port));
+    scheduleSave(portId);
     renderBar();
+  }
+
+  function scheduleSave(id) {
+    clearTimeout(saveTimers.get(id));
+    saveTimers.set(id,setTimeout(async()=>{
+      saveTimers.delete(id);
+      if (busyPorts.has(id)) {scheduleSave(id);return;}
+      const draft=pendingSaves.get(id);
+      if(!draft)return;
+      busyPorts.add(id);
+      try{
+        await savePort(draft,'edit',{portName:draft.name});
+        if(pendingSaves.get(id)===draft)pendingSaves.delete(id);
+      }catch(error){
+        dirtyPorts.add(id);
+        globalThis.showToast?.('Lưu Cloud chưa thành công. Giữ bản trên máy. '+error.message);
+      }finally{
+        busyPorts.delete(id);
+        if(pendingSaves.has(id))dirtyPorts.add(id);
+        renderBar();
+      }
+    },2000));
   }
 
   function mountUI() {
@@ -311,6 +363,7 @@
 
     const style = document.createElement('style');
     style.textContent = `
+      #vcSecBar button[hidden] {display:none!important;}
       #vcLoginOverlay { position:fixed; inset:0; z-index:9999; background:rgba(15,23,42,.88); display:flex; align-items:center; justify-content:center; padding:16px; }
       #vcLoginOverlay[hidden] { display:none; }
       .vc-login-card { width:min(380px,100%); background:var(--surface,#fff); color:var(--text,#0f172a); border-radius:14px; padding:22px; box-shadow:0 20px 50px rgba(0,0,0,.35); border:1px solid var(--border,#cbd5e1); }
@@ -349,12 +402,13 @@
       <span class="vc-pill" id="vcLockBadge">Đang mở</span>
       <span class="vc-pill warn" id="vcDirtyBadge" hidden>Chưa lưu lên Cloud</span>
       <span class="vc-pill" id="vcUsageBadge" title="Ước tính lượt đọc/ghi Firestore">R: 0 | W: 0</span>
-      <button type="button" class="btn btn-sm btn-primary" id="vcBtnCloudSave">Lưu lên Cloud</button>
+
       <button type="button" class="btn btn-sm" id="vcBtnLock">Chốt khóa cảng</button>
       <button type="button" class="btn btn-sm" id="vcBtnHistory">Lịch sử</button>
-      <button type="button" class="btn btn-sm" id="vcBtnRestorePort">Khôi phục cảng</button>
+      <span id="vcOnline" aria-live="polite">Danh sách online chưa kết nối</span>
+<button type="button" class="btn btn-sm" id="vcBtnRestorePort">Phiên bản 30 phút</button>
       <button type="button" class="btn btn-sm" id="vcBtnFeedback">Góp ý</button>
-      <button type="button" class="btn btn-sm" id="vcBtnChangePass">Đổi MK</button>
+      <button type="button" class="btn btn-sm" id="vcBtnChangePass" hidden>Đổi mật khẩu</button>
       <button type="button" class="btn btn-sm" id="vcBtnAdmin" hidden>Quản trị</button>
       <button type="button" class="btn btn-sm" id="vcBtnSignOut" style="margin-left:auto;">Đăng xuất</button>`;
     document.body.prepend(bar);
@@ -396,16 +450,7 @@
 
     $('vcBtnSignOut').onclick = () => signOut();
 
-    $('vcBtnCloudSave').onclick = async () => {
-      const port = globalThis.getActivePort?.();
-      if (!port) return;
-      try {
-        await savePort(port, 'edit', { portName: port.name, items: (port.itemIds || []).length });
-        globalThis.showToast?.(`Đã lưu cảng ${port.name} lên Cloud.`);
-      } catch (err) {
-        alert(err?.message || 'Lỗi lưu Cloud.');
-      }
-    };
+
 
     $('vcBtnLock').onclick = async () => {
       const port = globalThis.getActivePort?.();
@@ -455,6 +500,7 @@
     };
 
     $('vcBtnChangePass').onclick = () => {
+      if (sessionUser?.role !== 'admin') return;
       openModal('Đổi mật khẩu của bạn', `
         <label style="display:block;font-size:12px;margin:6px 0;">Mật khẩu hiện tại</label>
         <input id="vcOldPw" type="password" style="width:100%;padding:7px;">
@@ -467,6 +513,7 @@
           const user = auth.currentUser;
           const cred = firebase.auth.EmailAuthProvider.credential(user.email, $('vcOldPw').value);
           await user.reauthenticateWithCredential(cred);
+          if (sessionUser?.role !== 'admin') return;
           await user.updatePassword($('vcNewPw').value);
           $('vcSecModal').close();
           globalThis.showToast?.('Đã đổi mật khẩu.');
@@ -476,49 +523,53 @@
       };
     };
 
-    $('vcBtnRestorePort').onclick = () => {
+    $('vcBtnRestorePort').onclick = async () => {
       const port = globalThis.getActivePort?.();
       if (!port) return;
-      openModal(`Khôi phục bản sao lưu cảng: ${port.name}`, `
-        <p style="font-size:12px;">Chọn tệp JSON bản sao lưu của cảng. Hệ thống sẽ hiển thị phần thay đổi và tự động tải bản hiện tại về máy trước khi ghi đè.</p>
-        <input type="file" id="vcRestoreFile" accept=".json,application/json">
-        <div id="vcRestoreDiff" style="margin:10px 0;font-size:12px;"></div>
-        <button type="button" class="btn btn-primary" id="vcConfirmRestore" disabled>Xác nhận khôi phục</button>
-      `);
-      let parsed = null;
-      $('vcRestoreFile').onchange = async e => {
-        const file = e.target.files?.[0];
-        if (!file) return;
-        try {
-          const raw = JSON.parse(await file.text());
-          const candidate = raw.port || (Array.isArray(raw.ports) ? raw.ports.find(p => p.id === port.id) : raw);
-          if (!candidate || candidate.id !== port.id) throw new Error('Tệp sao lưu không khớp ID cảng đang chọn.');
-          parsed = candidate;
-          const diffs = diffPort(port, parsed);
-          $('vcRestoreDiff').innerHTML = diffs.length
-            ? '<strong>Thay đổi dự kiến:</strong><ul>' + diffs.map(d => `<li>${esc(d)}</li>`).join('') + '</ul>'
-            : '<em>Không có khác biệt so với bản hiện tại.</em>';
-          $('vcConfirmRestore').disabled = false;
-        } catch (err) {
-          $('vcRestoreDiff').textContent = err?.message || 'Tệp JSON không hợp lệ.';
-          $('vcConfirmRestore').disabled = true;
+      const current = await loadPort(port.id, true);
+      if (!current) return;
+      const now = Date.now();
+      const versions = (current.vcVersions || []).filter(v=>v.at>now-1800000 && v.at<=now).reverse();
+      openModal('Phiên bản 30 phút · '+current.name, '<div id="vcVersionRows"></div>');
+      const list=$('vcVersionRows');
+      if(!versions.length)list.textContent='Chưa có phiên bản trong 30 phút qua.';
+      for(const version of versions){
+        const row=document.createElement('p');
+        row.textContent=new Date(version.at).toLocaleTimeString('vi-VN')+' · Bản trước lần lưu';
+        const details=document.createElement('details');
+        const summary=document.createElement('summary');
+        summary.textContent='Xem thay đổi';
+        const text=document.createElement('div');
+        const diff=diffPort(current,VCCollaboration.restore(current,version.at,now));
+        text.textContent=diff.length?diff.join(' · '):'Không có khác biệt trong các trường đang so sánh.';
+        details.append(summary,text);
+        row.append(details);
+        if(sessionUser.role==='admin'){
+          const button=document.createElement('button');
+          button.type='button';button.textContent='Xem và khôi phục';
+          button.onclick=async()=>{
+            try{
+              if(dirtyPorts.has(port.id))throw new Error('Cảng đang có thay đổi chưa lưu.');
+              const candidate=VCCollaboration.restore(current,version.at,Date.now());
+              const differences=diffPort(current,candidate);
+              if(!confirm('Khôi phục cảng '+current.name+'?\n'+JSON.stringify(differences).slice(0,2500)))return;
+              const latest=await loadPort(port.id,true);
+              if((latest?.vcRev||0)!==(current.vcRev||0))throw new Error('Cảng vừa thay đổi. Hãy mở lại danh sách phiên bản.');
+              const restored=await savePort(candidate,'restore',{restoredAt:version.at});
+              const active=globalThis.getActivePort?.();
+              if(active?.id===restored.id){
+                for(const key of Object.keys(active))delete active[key];
+                Object.assign(active,restored);
+                globalThis.renderAll?.();
+              }
+              $('vcSecModal').close();
+              globalThis.showToast?.('Đã khôi phục phiên bản cảng.');
+            }catch(error){alert(error.message);}
+          };
+          row.append(' ',button);
         }
-      };
-      $('vcConfirmRestore').onclick = async () => {
-        if (!parsed) return;
-        const blob = new Blob([JSON.stringify(port, null, 2)], { type: 'application/json' });
-        const a = document.createElement('a');
-        a.href = URL.createObjectURL(blob);
-        a.download = `pre-restore-${port.id}-${Date.now()}.json`;
-        a.click();
-        URL.revokeObjectURL(a.href);
-        Object.assign(port, copy(parsed));
-        await savePort(port, 'restore', { restoredFrom: 'json-backup', portName: port.name });
-        globalThis.saveState?.(true);
-        globalThis.renderAll?.();
-        $('vcSecModal').close();
-        globalThis.showToast?.('Đã lưu bản cũ về máy và khôi phục cảng.');
-      };
+        list.append(row);
+      }
     };
 
     $('vcBtnAdmin').onclick = async () => {
@@ -567,6 +618,7 @@
     $('vcSecBar').hidden = false;
     $('vcUserBadge').textContent = `${sessionUser.username} (${sessionUser.role === 'admin' ? 'Quản trị' : 'Biên tập'})`;
     $('vcBtnAdmin').hidden = sessionUser.role !== 'admin';
+    $('vcBtnChangePass').hidden = sessionUser.role !== 'admin';
     $('vcUsageBadge').textContent = `Phiên R:${usage.sessionReads} W:${usage.sessionWrites} · Ngày R:${usage.dayReads} W:${usage.dayWrites}`;
     const port = typeof globalThis.getActivePort === 'function' ? globalThis.getActivePort() : null;
     const cached = port ? portCache.get(port.id) : null;
@@ -575,7 +627,7 @@
     $('vcLockBadge').className = 'vc-pill ' + (locked ? 'locked' : '');
     $('vcBtnLock').textContent = locked ? 'Mở khóa cảng' : 'Chốt khóa cảng';
     $('vcDirtyBadge').hidden = !port || !dirtyPorts.has(port.id);
-    $('vcBtnCloudSave').disabled = !port || locked;
+
   }
 
   const api = {
@@ -597,6 +649,7 @@
     showLogin,
     renderBar,
     getUsage: () => ({ ...usage }),
+    getIdToken: () => sessionUser && auth.currentUser ? auth.currentUser.getIdToken() : Promise.resolve(null),
     getPortIndex: () => portIndex,
     isLocked: id => !!(portCache.get(id)?.locked)
   };

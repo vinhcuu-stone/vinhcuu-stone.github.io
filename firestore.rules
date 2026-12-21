@@ -76,7 +76,7 @@ service cloud.firestore {
     }
     function validIds(ids) {
       return ids is list && ids.size() <= 5000
-        && (ids.size() == 0 || (ids.toSet().size() == ids.size()
+        && (ids.size() == 0 || (ids.toSet().size() == ids.size() && ids.join('|').split('[|]') == ids
           && ids.join('|').matches('^[\\p{L}\\p{M}0-9_-]{1,200}([|][\\p{L}\\p{M}0-9_-]{1,200})*$')
           && !ids.hasAny(['prototype', 'constructor', '__proto__'])));
     }
@@ -85,20 +85,12 @@ service cloud.firestore {
         && !m.keys().hasAny(['prototype', 'constructor', '__proto__']);
     }
     function validPortSettings(p) {
-      return (!('code' in p) || text(p.code, 0, 512))
-        && (!('folder' in p) || text(p.folder, 0, 256))
-        && (!('marketGroup' in p) || text(p.marketGroup, 0, 100))
-        && (!('incoterm' in p) || text(p.incoterm, 0, 100))
-        && (!('containerType' in p) || text(p.containerType, 0, 128))
-        && (!('note' in p) || text(p.note, 0, 8192))
-        && (!('roundMode' in p) || text(p.roundMode, 0, 32) || inRange(p.roundMode, 0, 1000000))
-        && (!('sellRate' in p) || inRange(p.sellRate, 0, 1000000000))
-        && (!('buyRate' in p) || inRange(p.buyRate, 0, 1000000000))
-        && (!('invoicePct' in p) || inRange(p.invoicePct, 0, 100))
-        && (!('invoiceFeePct' in p) || inRange(p.invoiceFeePct, 0, 100))
-        && (!('orderIdx' in p) || inRange(p.orderIdx, 0, 9007199254740991))
-        && (!('payloadKg' in p) || inRange(p.payloadKg, 1, 200000))
-        && (!('densityKg' in p) || inRange(p.densityKg, 0.001, 500));
+      return text(p.get('code', ''),0,512) && text(p.get('folder', ''),0,256)
+        && text(p.get('marketGroup', ''),0,100) && text(p.get('incoterm', ''),0,100)
+        && text(p.get('containerType', ''),0,128) && text(p.get('note', ''),0,8192)
+        && p.get('invoicePct',0) >= 0 && p.get('invoicePct',0) <= 100
+        && p.get('buyRate',0) >= 0 && p.get('buyRate',0) <= 1000000000
+        && inRange(p.get('payloadKg', 1),1,200000) && inRange(p.get('densityKg',26),0.001,500);
     }
     function validPortBody(p) {
       return p.keys().hasOnly([
@@ -106,9 +98,10 @@ service cloud.firestore {
           'overrides', 'itemIds', 'roundMode', 'sellRate', 'buyRate', 'invoicePct',
           'invoiceFeePct', 'marketGroup', 'note', 'clientId', 'updatedAt', 'orderIdx',
           'isDeleted', 'deletedAt', 'payloadKg', 'densityKg', 'extraItems', 'quoteSpecs',
-          'locked', 'vcRev', 'vcLast', 'vcHistory'
+          'locked', 'vcRev', 'vcLast', 'vcHistory', 'vcVersions'
         ])
         && p.isDeleted == false && p.deletedAt == null && p.locked == false
+        && p.get('vcVersions', []) is list && p.get('vcVersions', []).size() <= 7
         && p.fees is list && p.fees.size() <= 256
         && validIds(p.itemIds) && validItemMap(p.overrides)
         && validItemMap(p.extraItems) && validItemMap(p.quoteSpecs)
@@ -164,7 +157,7 @@ service cloud.firestore {
           ? isValidLockChange(old, p)
           : (p.vcLast.action in ['trash', 'untrash']
             ? isValidTrashChange(id, old, p)
-            : (p.vcLast.action in ['edit', 'sync', 'restore']
+            : ((p.vcLast.action in ['edit', 'sync'] || (p.vcLast.action == 'restore' && isAdmin()))
               && active(old) && old.get('locked', false) == false && validPortBody(p)
               && (sameListing(old, p) || directoryChanged(id, false)))));
     }

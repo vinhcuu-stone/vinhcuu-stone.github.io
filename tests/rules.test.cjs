@@ -188,11 +188,12 @@ test('ordinary price edits and undo use one port write, preserved actor, time an
   assert.deepEqual(saved.vcHistory, []);
   const other = client('user2');
   await assertFails(setDoc(portRef(other), {...next, vcLast: event('edit', 'user2')}));
-  await assertSucceeds(updateDoc(portRef(other), {...change(saved, 'restore', 'user2'), overrides: p.overrides}));
+  await assertFails(updateDoc(portRef(other), {...change(saved, 'restore', 'user2'), overrides: p.overrides}));
+  await assertSucceeds(updateDoc(portRef(client('admin')), {...change(saved, 'restore', 'admin'), overrides: p.overrides}));
   const restored = await read(ref);
   assert.deepEqual(restored.overrides, p.overrides);
   assert.deepEqual(restored.vcHistory, [saved.vcLast]);
-  assert.equal(restored.vcLast.uid, uid('user2'));
+  assert.equal(restored.vcLast.uid, uid('admin'));
   await assertSucceeds(updateDoc(ref, {...change(restored, 'sync'), note: 'updated'}));
   assert.equal((await read(doc(db, idx))).version, 1);
 });
@@ -227,7 +228,7 @@ test('body validation rejects omitted, oversized, malformed or unsafe values and
     {itemIds: ['__proto__']}, {overrides: {constructor: {}}},
     {payloadKg: -1}, {payloadKg: 300000}, {densityKg: 0}, {invoicePct: 101},
     {buyRate: -1}, {note: 'x'.repeat(8193)}, {admin: true}
-  ]) await assertFails(setDoc(ref, {...next, ...bad}));
+  ]) {try {await assertFails(setDoc(ref, {...next, ...bad}));} catch(error){throw new Error("Rejected case failed: "+Object.keys(bad).join(","),{cause:error});}}
   for (const bad of [
     {uid: uid('admin')}, {username: 'user2'}, {at: fixedTime}, {at: 2},
     {opId: p.vcLast.opId}, {opId: ''}, {summary: 'x'.repeat(32001)},
@@ -376,4 +377,25 @@ test('members can submit attributed feedback; only admin can read and change don
   await assertSucceeds(updateDoc(adminRef, {done: false}));
   await assertFails(deleteDoc(adminRef));
   await assertFails(deleteDoc(ref));
+});
+
+test('four accounts view a port version from the isolated copy; only admin restores it',async()=>{
+ const c=require('../collaboration');
+ const path=process.env.VC_COPY_JSON;
+ const p=path ? {...JSON.parse(readFileSync(path,'utf8')).ports[0],locked:false,extraItems:{},quoteSpecs:{}} : port();
+ await seed(p);
+ const versions=c.checkpoints(p,Date.now());
+ const edited={...p,note:'isolated test only',...change(p),vcVersions:versions};
+ await assertSucceeds(setDoc(portRef(client(),p.id),edited));
+ const current=await read(portRef(client(),p.id));
+ for(const name of ['admin','user1','user2','user3']){
+   const state=await read(portRef(client(name),p.id));
+   assert.deepEqual(state.vcVersions,versions);
+   const target=c.restore(state,versions[0].at,Date.now());
+   if(name!=='admin')await assertFails(setDoc(portRef(client(name),p.id),{...target,...change(current,'restore',name)}));
+ }
+ const target=c.restore(current,versions[0].at,Date.now());
+ await assertSucceeds(setDoc(portRef(client('admin'),p.id),{...target,...change(current,'restore','admin')}));
+ assert.deepEqual((await read(portRef(client(),p.id))).overrides,p.overrides);
+ assert.throws(()=>c.restore(current,versions[0].at,versions[0].at+1800000));
 });
